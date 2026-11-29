@@ -1,4 +1,5 @@
 import type { Point, Rect } from './types';
+import { sanitizeSvgDataUrl } from './safeSvg';
 
 export const uid = (prefix = 'el') =>
   `${prefix}_${Math.random().toString(36).slice(2, 9)}${Date.now().toString(36).slice(-3)}`;
@@ -108,7 +109,12 @@ export function readFileAsDataURL(file: File): Promise<string> {
 
 export async function compressImage(file: File, maxDim = 1600, quality = 0.86): Promise<string> {
   const raw = await readFileAsDataURL(file);
-  if (!file.type.startsWith('image/') || file.type === 'image/gif' || file.type === 'image/svg+xml') return raw;
+  if (file.type === 'image/svg+xml') {
+    const safe = sanitizeSvgDataUrl(raw);
+    if (!safe) throw new Error('Invalid or unsupported SVG file.');
+    return safe;
+  }
+  if (!file.type.startsWith('image/') || file.type === 'image/gif') return raw;
   const img = await new Promise<HTMLImageElement>((resolve, reject) => {
     const im = new Image();
     im.onload = () => resolve(im);

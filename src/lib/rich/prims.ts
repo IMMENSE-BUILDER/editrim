@@ -1,4 +1,5 @@
 import { FONT_CSS_STACK } from '../fonts';
+import { safeMediaSrc } from '../safeUrl';
 
 export type Prim =
   | {
@@ -80,6 +81,10 @@ export function escXml(s: string): string {
     .replace(/'/g, '&#39;');
 }
 
+const ALLOWED_CAPS = new Set(['butt', 'round', 'square']);
+const ALLOWED_JOINS = new Set(['miter', 'round', 'bevel']);
+const ALLOWED_ANCHORS = new Set(['start', 'middle', 'end']);
+
 export function primsToSvg(
   prims: Prim[],
   w: number,
@@ -88,7 +93,8 @@ export function primsToSvg(
 ): string {
   const defs: string[] = [];
   const body: string[] = [];
-  const prefix = opts?.idPrefix ?? `rp${Math.random().toString(36).slice(2, 7)}`;
+  const rawPrefix = opts?.idPrefix ?? `rp${Math.random().toString(36).slice(2, 7)}`;
+  const prefix = rawPrefix.replace(/[^a-zA-Z0-9_-]/g, '') || 'rp';
   let clipSeq = 0;
 
   for (const p of prims) {
@@ -103,8 +109,8 @@ export function primsToSvg(
       const fill = p.fill ? ` fill="${escXml(p.fill)}"` : ' fill="none"';
       const rule = p.evenodd ? ' fill-rule="evenodd"' : '';
       const stroke = p.stroke && (p.sw ?? 1) > 0 ? ` stroke="${escXml(p.stroke)}" stroke-width="${n(p.sw ?? 1)}"` : '';
-      const cap = p.cap ? ` stroke-linecap="${p.cap}"` : '';
-      const join = p.join ? ` stroke-linejoin="${p.join}"` : '';
+      const cap = p.cap && ALLOWED_CAPS.has(p.cap) ? ` stroke-linecap="${p.cap}"` : '';
+      const join = p.join && ALLOWED_JOINS.has(p.join) ? ` stroke-linejoin="${p.join}"` : '';
       const dash = p.dash ? ` stroke-dasharray="${escXml(p.dash)}"` : '';
       body.push(`<path d="${escXml(p.d)}"${fill}${rule}${stroke}${cap}${join}${dash}${op}/>`);
     } else if (p.k === 'circle') {
@@ -116,11 +122,14 @@ export function primsToSvg(
       const italic = p.italic ? ' font-style="italic"' : '';
       const stroke = p.stroke && p.sw ? ` stroke="${escXml(p.stroke)}" stroke-width="${n(p.sw)}" stroke-linejoin="round" paint-order="stroke"` : '';
       const baseline = p.baseline === 'middle' ? 'central' : 'alphabetic';
+      const weight = n(Math.max(100, Math.min(900, Number(p.weight) || 400)));
+      const anchor = ALLOWED_ANCHORS.has(p.anchor) ? p.anchor : 'start';
       body.push(
-        `<text x="${n(p.x)}" y="${n(p.y)}" font-family="${escXml(FONT_CSS_STACK(p.family))}" font-size="${n(p.size)}" font-weight="${p.weight}"${italic} fill="${escXml(p.color)}" text-anchor="${p.anchor}" dominant-baseline="${baseline}" xml:space="preserve"${stroke}${rot}${op}>${escXml(p.text)}</text>`,
+        `<text x="${n(p.x)}" y="${n(p.y)}" font-family="${escXml(FONT_CSS_STACK(p.family))}" font-size="${n(p.size)}" font-weight="${weight}"${italic} fill="${escXml(p.color)}" text-anchor="${anchor}" dominant-baseline="${baseline}" xml:space="preserve"${stroke}${rot}${op}>${escXml(p.text)}</text>`,
       );
     } else if (p.k === 'image') {
-      const href = opts?.imageHref ? opts.imageHref(p.src) : p.src;
+      const rawHref = opts?.imageHref ? opts.imageHref(p.src) : p.src;
+      const href = safeMediaSrc(rawHref);
       const cid = `${prefix}c${++clipSeq}`;
       if (p.clipD) {
         defs.push(`<clipPath id="${cid}"><path d="${escXml(p.clipD)}"/></clipPath>`);

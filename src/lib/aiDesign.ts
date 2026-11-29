@@ -6,6 +6,7 @@ import { FONTS } from './fonts';
 import { TEMPLATE_IMAGES } from './templates';
 import { measureTextHeight } from './render';
 import { clamp, uid } from './utils';
+import { sanitizeSvgMarkup } from './safeSvg';
 
 const PHOTO_KEYS: Record<string, string> = {
   coffee: TEMPLATE_IMAGES.coffee,
@@ -247,77 +248,11 @@ export function normalizeAiDesign(raw: unknown, size: DesignSize, brand: BrandKi
 
 /* ---------------- SVG illustration safety ---------------- */
 
-const SVG_TAGS = new Set([
-  'svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon',
-  'defs', 'linearGradient', 'radialGradient', 'stop',
-]);
-const SVG_ATTRS = new Set([
-  'xmlns', 'viewBox', 'width', 'height', 'fill', 'stroke', 'stroke-width',
-  'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'opacity',
-  'fill-opacity', 'stroke-opacity', 'fill-rule', 'clip-rule', 'd', 'transform',
-  'cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'points',
-  'offset', 'stop-color', 'stop-opacity', 'gradientUnits', 'gradientTransform',
-  'id', 'preserveAspectRatio',
-]);
-const NUMBER_ATTRS = new Set([
-  'width', 'height', 'stroke-width', 'opacity', 'fill-opacity', 'stroke-opacity',
-  'cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'offset', 'stop-opacity',
-]);
-
-function safeSvgPaint(value: string) {
-  const v = value.trim();
-  if (/^(none|transparent|currentColor)$/i.test(v)) return v;
-  if (COLOR_RE.test(v)) return v;
-  if (/^url\(#[A-Za-z0-9_-]+\)$/.test(v)) return v;
-  return 'none';
-}
-
 export function sanitizeAiSvg(raw: string): string {
   const source = String(raw ?? '').trim();
   if (!source) throw new Error('The AI returned an empty illustration.');
-  let doc: Document;
-  try {
-    doc = new DOMParser().parseFromString(source, 'image/svg+xml');
-  } catch {
-    throw new Error('The AI illustration was not valid SVG.');
-  }
-  if (doc.querySelector('parsererror')) throw new Error('The AI illustration was not valid SVG.');
-  const svg = doc.documentElement;
-  if (!svg || svg.localName !== 'svg') throw new Error('The AI illustration has no SVG root.');
-
-  const clean = (node: Element) => {
-    [...node.children].forEach(child => {
-      if (!SVG_TAGS.has(child.localName)) {
-        child.remove();
-        return;
-      }
-      [...child.attributes].forEach(attr => {
-        const name = attr.name;
-        if (!SVG_ATTRS.has(name)) {
-          child.removeAttribute(name);
-          return;
-        }
-        if (NUMBER_ATTRS.has(name) && !/^-?\d*\.?\d+%?$/.test(attr.value.trim())) {
-          child.removeAttribute(name);
-          return;
-        }
-        if (name === 'fill' || name === 'stroke' || name === 'stop-color') {
-          child.setAttribute(name, safeSvgPaint(attr.value));
-        }
-        if (name === 'id' && !/^[A-Za-z][A-Za-z0-9_-]*$/.test(attr.value)) child.removeAttribute(name);
-        if (name === 'transform' && !/^[A-Za-z0-9\s(),.#-]+$/.test(attr.value)) child.removeAttribute(name);
-        if (name === 'd' && attr.value.length > 12_000) child.removeAttribute(name);
-      });
-      clean(child);
-    });
-  };
-  clean(svg);
-  svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-  if (!svg.getAttribute('viewBox')) {
-    svg.setAttribute('viewBox', `0 0 ${svg.getAttribute('width') || 800} ${svg.getAttribute('height') || 600}`);
-  }
-  const serialized = new XMLSerializer().serializeToString(svg);
-  if (serialized.length > 50_000) throw new Error('The AI illustration was too large.');
+  const serialized = sanitizeSvgMarkup(source, { maxBytes: 50_000, defaultWidth: 800, defaultHeight: 600 });
+  if (!serialized) throw new Error('The AI illustration was not valid SVG.');
   return serialized;
 }
 

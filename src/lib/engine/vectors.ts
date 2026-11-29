@@ -1,4 +1,5 @@
 import { ICONS } from '../icons';
+import { sanitizeSvgMarkup } from '../safeSvg';
 import type { Rect } from '../types';
 
 export type VectorCategory = 'shape' | 'blob' | 'icon' | 'ui' | 'frame' | 'mockup';
@@ -68,21 +69,7 @@ export const VECTOR_SANITIZER = {
 } as const;
 
 export function sanitizeVectorSvg(raw: string): string {
-  if (raw.length > VECTOR_SANITIZER.maxBytes || typeof DOMParser === 'undefined') return '';
-  const doc = new DOMParser().parseFromString(raw, 'image/svg+xml');
-  if (doc.querySelector('parsererror')) return '';
-  const elements = [...doc.querySelectorAll('*')];
-  elements.forEach(element => {
-    const tag = element.tagName;
-    if (!ALLOWED_TAGS.has(tag)) {
-      element.remove();
-      return;
-    }
-    [...element.attributes].forEach(attribute => {
-      if (!ALLOWED_ATTRS.has(attribute.name)) element.removeAttribute(attribute.name);
-    });
-  });
-  return doc.documentElement.outerHTML;
+  return sanitizeSvgMarkup(raw, { maxBytes: VECTOR_SANITIZER.maxBytes });
 }
 
 export const BUILT_IN_VECTORS: VectorAsset[] = ICONS.map(icon => ({

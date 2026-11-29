@@ -13,10 +13,17 @@ type Tok =
   | { t: 'comma' }
   | { t: 'colon' };
 
+const MAX_FORMULA_CHARS = 500;
+const MAX_TOKENS = 256;
+const MAX_RANGE_CELLS = 2500;
+const MAX_PARSE_DEPTH = 32;
+
 function tokenize(expr: string): Tok[] {
+  if (expr.length > MAX_FORMULA_CHARS) throw new Error('#ERR');
   const out: Tok[] = [];
   let i = 0;
   while (i < expr.length) {
+    if (out.length >= MAX_TOKENS) throw new Error('#ERR');
     const ch = expr[i];
     if (/\s/.test(ch)) { i++; continue; }
     if (/[0-9.]/.test(ch)) {
@@ -114,10 +121,12 @@ export function evaluateTable(cells: string[][]): (string | number)[][] {
     const pa = parseCellRef(a);
     const pb = parseCellRef(b);
     if (!pa || !pb) throw new Error('#ERR');
-    const r0 = Math.min(pa.r, pb.r);
-    const r1 = Math.max(pa.r, pb.r);
-    const c0 = Math.min(pa.c, pb.c);
-    const c1 = Math.max(pa.c, pb.c);
+    const r0 = Math.max(0, Math.min(pa.r, pb.r));
+    const r1 = Math.min(rows - 1, Math.max(pa.r, pb.r));
+    const c0 = Math.max(0, Math.min(pa.c, pb.c));
+    const c1 = Math.min(cols - 1, Math.max(pa.c, pb.c));
+    if (r1 < r0 || c1 < c0) return [];
+    if ((r1 - r0 + 1) * (c1 - c0 + 1) > MAX_RANGE_CELLS) throw new Error('#ERR');
     const vals: number[] = [];
     for (let rr = r0; rr <= r1; rr++) {
       for (let cc = c0; cc <= c1; cc++) {
@@ -141,17 +150,23 @@ export function evaluateTable(cells: string[][]): (string | number)[][] {
   const evalFormula = (src: string): number => {
     const toks = tokenize(src);
     let pos = 0;
+    let depth = 0;
     const peek = () => toks[pos];
     const next = () => toks[pos++];
 
     const parseExpr = (): number => {
-      let left = parseTerm();
-      while (peek()?.t === 'op' && (peek() as { t: 'op'; v: string }).v in { '+': 1, '-': 1 }) {
-        const op = (next() as { t: 'op'; v: string }).v;
-        const right = parseTerm();
-        left = op === '+' ? left + right : left - right;
+      if (++depth > MAX_PARSE_DEPTH) throw new Error('#ERR');
+      try {
+        let left = parseTerm();
+        while (peek()?.t === 'op' && (peek() as { t: 'op'; v: string }).v in { '+': 1, '-': 1 }) {
+          const op = (next() as { t: 'op'; v: string }).v;
+          const right = parseTerm();
+          left = op === '+' ? left + right : left - right;
+        }
+        return left;
+      } finally {
+        depth--;
       }
-      return left;
     };
 
     const parseTerm = (): number => {

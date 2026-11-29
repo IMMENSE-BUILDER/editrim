@@ -390,7 +390,7 @@ export async function renderPageSvg(page: Page, size: DesignSize): Promise<strin
           : '';
 
     const commonFontAttrs =
-      `font-family="${esc(FONT_CSS_STACK(el.fontFamily))}" font-size="${n(el.fontSize)}" font-weight="${el.fontWeight}"` +
+      `font-family="${esc(FONT_CSS_STACK(el.fontFamily))}" font-size="${n(el.fontSize)}" font-weight="${n(Math.max(100, Math.min(900, Number(el.fontWeight) || 400)))}"` +
       `${el.italic ? ' font-style="italic"' : ''}${el.letterSpacing ? ` letter-spacing="${n(el.letterSpacing)}"` : ''}` +
       ` text-anchor="${anchor}" dominant-baseline="text-before-edge" xml:space="preserve"`;
 

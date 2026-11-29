@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DesignSize, El, Page } from '../lib/types';
 import { animState } from '../lib/animation';
+import { safeHref } from '../lib/safeUrl';
 import { ElementView, PageBackground } from './ElementView';
 
 export function PagePreview({
@@ -111,24 +112,29 @@ function PreviewElement({
       }}
     >
       <ElementView el={renderedEl} page={page} />
-      {interactiveLinks && el.link && (el.link.url || el.link.pageId) && (
-        el.link.pageId && onNavigatePage ? (
-          <button
-            type="button"
-            className="pv-link-hit"
-            onClick={() => onNavigatePage(el.link!.pageId!)}
-            aria-label={`Go to page`}
-          />
-        ) : el.link.url ? (
+      {interactiveLinks && el.link && (el.link.url || el.link.pageId) && (() => {
+        if (el.link.pageId && onNavigatePage) {
+          return (
+            <button
+              type="button"
+              className="pv-link-hit"
+              onClick={() => onNavigatePage(el.link!.pageId!)}
+              aria-label="Go to page"
+            />
+          );
+        }
+        const safeUrl = safeHref(el.link.url);
+        if (!safeUrl) return null;
+        return (
           <a
-            href={el.link.url}
+            href={safeUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="pv-link-hit"
-            aria-label={`Open ${el.link.url}`}
+            aria-label={`Open ${safeUrl}`}
           />
-        ) : null
-      )}
+        );
+      })()}
     </div>
   );
 }
