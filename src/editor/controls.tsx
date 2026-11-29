@@ -49,40 +49,100 @@ export function NumberField({
   suffix?: string;
   className?: string;
 }) {
-  const [text, setText] = useState(String(round(value, 1)));
+  const decimals = String(step).includes('.') ? String(step).split('.')[1].length : 0;
+  const factor = Math.max(10 ** decimals, 10);
+  const formatVal = (n: number) => String(round(n, factor));
+  const [text, setText] = useState(formatVal(value));
   const focused = useRef(false);
 
   useEffect(() => {
-    if (!focused.current) setText(String(round(value, 1)));
-  }, [value]);
+    if (!focused.current) setText(formatVal(value));
+  }, [value, factor]);
 
   const commit = (raw: string) => {
-    const n = Number(raw);
-    if (Number.isFinite(n)) onChange(round(clamp(n, min, max), 1));
-    setText(String(round(clamp(Number.isFinite(n) ? n : value, min, max), 1)));
+    const trimmed = raw.trim();
+    const n = trimmed === '' ? NaN : Number(trimmed);
+    const clamped = Number.isFinite(n) ? round(clamp(n, min, max), factor) : round(clamp(value, min, max), factor);
+    if (Number.isFinite(n)) onChange(clamped);
+    setText(String(clamped));
+  };
+
+  const startScrub = (e: React.PointerEvent<HTMLSpanElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const startX = e.clientX;
+    const startVal = value;
+    let moved = false;
+    const onMove = (ev: PointerEvent) => {
+      const dx = ev.clientX - startX;
+      if (!moved && Math.abs(dx) < 3) return;
+      moved = true;
+      const mult = ev.shiftKey ? 10 : ev.altKey ? 0.25 : 1;
+      const next = round(clamp(startVal + Math.round(dx / 2) * step * mult, min, max), factor);
+      setText(String(next));
+      onChange(next);
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      window.removeEventListener('blur', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    window.addEventListener('blur', onUp);
   };
 
   return (
     <label className={`num-field ${className}`}>
-      {label && <span className="num-label">{label}</span>}
+      {label && (
+        <span
+          className="num-label is-scrubbable"
+          onPointerDown={startScrub}
+          title={`Drag horizontally to adjust ${label}`}
+        >
+          {label}
+        </span>
+      )}
       <input
         type="number"
         value={text}
         step={step}
-        onFocus={() => {
+        onFocus={e => {
           focused.current = true;
+          e.currentTarget.select();
         }}
         onChange={e => {
-          setText(e.target.value);
-          const n = Number(e.target.value);
-          if (e.target.value !== '' && Number.isFinite(n)) onChange(round(clamp(n, min, max), 1));
+          const raw = e.target.value;
+          setText(raw);
+          const trimmed = raw.trim();
+          if (trimmed === '' || trimmed === '-' || trimmed.endsWith('.')) return;
+          const n = Number(trimmed);
+          if (Number.isFinite(n) && n >= min && n <= max) {
+            onChange(round(n, factor));
+          }
         }}
         onBlur={e => {
           focused.current = false;
           commit(e.target.value);
         }}
         onKeyDown={e => {
-          if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+          if (e.key === 'Enter') {
+            (e.target as HTMLInputElement).blur();
+          } else if (e.key === 'Escape') {
+            focused.current = false;
+            setText(formatVal(value));
+            (e.target as HTMLInputElement).blur();
+          } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            const dir = e.key === 'ArrowUp' ? 1 : -1;
+            const delta = step * (e.shiftKey ? 10 : 1) * dir;
+            const base = Number.isFinite(Number(text)) && text.trim() !== '' ? Number(text) : value;
+            const next = round(clamp(base + delta, min, max), factor);
+            setText(String(next));
+            onChange(next);
+          }
         }}
       />
       {suffix && <span className="num-suffix">{suffix}</span>}

@@ -44,3 +44,172 @@
   white-space: nowrap;
   opacity: 0.92;
 }
+
+/* ------------------------------------------------------------ floating quickbar
+   Compact on-canvas toolbar anchored clear of the rotate handle & handles. */
+.cv-quickbar {
+  position: fixed;
+  z-index: 315;
+  transform: translate(-50%, -100%);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 5px;
+  max-width: calc(100vw - 24px);
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 8px 24px rgba(15, 20, 35, 0.16), 0 1px 3px rgba(15, 20, 35, 0.08);
+  color: var(--ink);
+  user-select: none;
+  animation: cv-qb-in 0.12s ease-out;
+}
+
+.cv-quickbar.is-below {
+  transform: translate(-50%, 0);
+}
+
+@keyframes cv-qb-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-100% + 4px)) scale(0.97);
+  }
+}
+
+.cv-quickbar.is-below {
+  animation-name: cv-qb-in-below;
+}
+
+@keyframes cv-qb-in-below {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -4px) scale(0.97);
+  }
+}
+
+.cv-qb-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.cv-qb-btn,
+.cv-qb-icon {
+  height: 26px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 550;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.cv-qb-btn {
+  padding: 0 9px;
+  white-space: nowrap;
+}
+
+.cv-qb-icon {
+  width: 26px;
+  padding: 0;
+}
+
+.cv-qb-btn:hover,
+.cv-qb-icon:hover {
+  background: var(--chrome-2);
+  color: var(--ink);
+}
+
+.cv-qb-btn.is-accent {
+  background: var(--cobalt);
+  color: #fff;
+}
+
+.cv-qb-btn.is-accent:hover {
+  background: #1d35d8;
+  color: #fff;
+}
+
+.cv-qb-icon.is-danger:hover {
+  background: rgba(220, 38, 38, 0.12);
+  color: var(--danger);
+}
+
+.cv-qb-sep {
+  width: 1px;
+  height: 15px;
+  margin: 0 3px;
+  background: var(--line);
+  flex: none;
+}
+
+.cv-qb-color {
+  position: relative;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.cv-qb-color:hover {
+  background: var(--chrome-2);
+}
+
+.cv-qb-swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(128, 128, 128, 0.35);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+
+.cv-qb-color input[type='color'] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+.cv-qb-stepper {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 2px;
+  border-radius: 999px;
+  background: var(--chrome-2);
+  gap: 1px;
+}
+
+.cv-qb-stepper button {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--ink-soft);
+}
+
+.cv-qb-stepper button:hover {
+  background: var(--card);
+  color: var(--ink);
+}
+
+.cv-qb-val {
+  min-width: 26px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}

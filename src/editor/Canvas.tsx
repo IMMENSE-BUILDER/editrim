@@ -28,15 +28,23 @@ const HANDLES: { id: Handle; x: number; y: number }[] = [
   { id: 'w', x: 0, y: 50 },
 ];
 
-const CURSORS: Record<Handle, string> = {
-  nw: 'nwse-resize',
-  n: 'ns-resize',
-  ne: 'nesw-resize',
-  e: 'ew-resize',
-  se: 'nwse-resize',
-  s: 'ns-resize',
-  sw: 'nesw-resize',
-  w: 'ew-resize',
+const HANDLE_ANGLES: Record<Handle, number> = {
+  n: 0,
+  ne: 45,
+  e: 90,
+  se: 135,
+  s: 180,
+  sw: 225,
+  w: 270,
+  nw: 315,
+};
+
+const cursorForHandle = (dir: Handle, rotation = 0): string => {
+  const angle = (((HANDLE_ANGLES[dir] + rotation) % 180) + 180) % 180;
+  if (angle < 22.5 || angle >= 157.5) return 'ns-resize';
+  if (angle < 67.5) return 'nesw-resize';
+  if (angle < 112.5) return 'ew-resize';
+  return 'nwse-resize';
 };
 
 export type ViewPrefs = {
@@ -45,6 +53,7 @@ export type ViewPrefs = {
   bleed: boolean;
   guides: boolean;
   grid?: boolean;
+  snap?: boolean;
 };
 
 type Props = {
@@ -68,6 +77,7 @@ type Props = {
   onCanvasContextMenu?: (e: React.MouseEvent, point: Point) => void;
   onCommentClick?: (target: { elementId?: string; x: number; y: number }) => void;
   onOpenShortcuts?: () => void;
+  onTransformingChange?: (active: boolean) => void;
 };
 
 type View = { zoom: number; pan: Point };
@@ -77,14 +87,15 @@ const isTypingTarget = (t: EventTarget | null) => {
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
 };
 
-/** Screen-space slop before a background drag becomes a marquee. */
+/** Screen-space slop before a drag starts. */
 const MARQUEE_THRESHOLD = 4;
+const MOVE_THRESHOLD = 4;
 
-const rectFromPoints = (a: Point, b: Point, maxW: number, maxH: number): Rect => {
-  const x1 = clamp(Math.min(a.x, b.x), 0, maxW);
-  const y1 = clamp(Math.min(a.y, b.y), 0, maxH);
-  const x2 = clamp(Math.max(a.x, b.x), 0, maxW);
-  const y2 = clamp(Math.max(a.y, b.y), 0, maxH);
+const rectFromPoints = (a: Point, b: Point): Rect => {
+  const x1 = Math.min(a.x, b.x);
+  const y1 = Math.min(a.y, b.y);
+  const x2 = Math.max(a.x, b.x);
+  const y2 = Math.max(a.y, b.y);
   return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
 };
 
@@ -148,7 +159,7 @@ export function Canvas({
   comments = [],
   drawMode = false,
   drawSettings,
-  viewPrefs = { rulers: false, margins: false, bleed: false, guides: true, grid: true },
+  viewPrefs = { rulers: false, margins: false, bleed: false, guides: true, grid: true, snap: true },
   onSetGuides,
   onAddElements,
   onRemoveElement,
@@ -157,12 +168,15 @@ export function Canvas({
   onCanvasContextMenu,
   onCommentClick,
   onOpenShortcuts,
+  onTransformingChange,
 }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>({ zoom: 0.5, pan: { x: 0, y: 0 } });
   const [space, setSpace] = useState(false);
   const [panning, setPanning] = useState(false);
+  const [transforming, setTransformingState] = useState(false);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [guides, setGuides] = useState<{ x: number | null; y: number | null }>({ x: null, y: null });
   const [gaps, setGaps] = useState<{ id: string; x: number; y: number; label: string; vertical: boolean }[]>([]);
   const [hint, setHint] = useState<{ text: string; x: number; y: number } | null>(null);
@@ -174,6 +188,11 @@ export function Canvas({
   const marqueeCleanup = useRef<(() => void) | null>(null);
   const fittedFor = useRef('');
   const [isFullscreen, setIsFullscreen] = useState(false);
+
+  const setTransforming = useCallback((active: boolean) => {
+    setTransformingState(active);
+    onTransformingChange?.(active);
+  }, [onTransformingChange]);
 
   useEffect(() => {
     const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
@@ -296,22 +315,26 @@ export function Canvas({
 
     const move = (ev: PointerEvent) => {
       if (!active && Math.hypot(ev.clientX - startClient.x, ev.clientY - startClient.y) < MARQUEE_THRESHOLD) return;
-      active = true;
-      setMarquee(rectFromPoints(start, toPage(ev.clientX, ev.clientY), size.width, size.height));
+      if (!active) {
+        active = true;
+        setTransforming(true);
+      }
+      setMarquee(rectFromPoints(start, toPage(ev.clientX, ev.clientY)));
     };
 
     const up = (ev: PointerEvent) => {
       const wasActive = active;
       const point = toPage(ev.clientX, ev.clientY);
       cleanup();
+      if (wasActive) setTransforming(false);
       if (!wasActive) {
-        // A plain click on the page background still deselects, as before.
+        // A plain click on the page or margin deselects.
         setSelectedIds([]);
         return;
       }
-      const rect = rectFromPoints(start, point, size.width, size.height);
+      const rect = rectFromPoints(start, point);
       const hits = page.elements
-        .filter(el => !el.hidden && rectsIntersect(rotatedBBox(el), rect))
+        .filter(el => !el.hidden && !el.locked && rectsIntersect(rotatedBBox(el), rect))
         .map(el => el.id);
       setSelectedIds(additive ? [...new Set([...baseSelection, ...hits])] : hits);
     };
@@ -381,11 +404,17 @@ export function Canvas({
     };
     const up = () => {
       setPanning(false);
+      setTransforming(false);
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      window.removeEventListener('blur', up);
     };
+    setTransforming(true);
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    window.addEventListener('blur', up);
   };
 
   const onViewportDown = (e: React.PointerEvent) => {
@@ -395,46 +424,63 @@ export function Canvas({
       return;
     }
     if (e.button === 0) {
-      setSelectedIds([]);
       setEditingId(null);
+      startMarquee(e);
     }
   };
 
   /* ---------- snapping ---------- */
+  const collectSnapLines = (ignoreIds: string[]) => {
+    const primaryX = [0, size.width / 2, size.width, ...(viewPrefs.guides ? (design.guides?.x ?? []) : [])];
+    const primaryY = [0, size.height / 2, size.height, ...(viewPrefs.guides ? (design.guides?.y ?? []) : [])];
+    const elemX: number[] = [];
+    const elemY: number[] = [];
+    page.elements.forEach(el => {
+      if (ignoreIds.includes(el.id) || el.hidden) return;
+      const b = rotatedBBox(el);
+      elemX.push(b.x, b.x + b.w / 2, b.x + b.w);
+      elemY.push(b.y, b.y + b.h / 2, b.y + b.h);
+    });
+    return { primaryX, primaryY, elemX, elemY };
+  };
+
+  const findBestSnap = (
+    targets: number[],
+    primary: number[],
+    secondary: number[],
+    threshold: number,
+  ): { diff: number; line: number } | null => {
+    let best: { diff: number; line: number; score: number } | null = null;
+    for (const m of targets) {
+      for (const l of primary) {
+        const diff = l - m;
+        const abs = Math.abs(diff);
+        if (abs <= threshold) {
+          const score = abs - 0.75 / Math.max(view.zoom, 0.1);
+          if (!best || score < best.score) best = { diff, line: l, score };
+        }
+      }
+      for (const l of secondary) {
+        const diff = l - m;
+        const abs = Math.abs(diff);
+        if (abs <= threshold && (!best || abs < best.score)) {
+          best = { diff, line: l, score: abs };
+        }
+      }
+    }
+    return best ? { diff: best.diff, line: best.line } : null;
+  };
+
   const snapDelta = (dx: number, dy: number, rects: Rect[], ignoreIds: string[], threshold: number) => {
     const bounds = unionRect(rects);
     if (!bounds) return { dx, dy, gx: null as number | null, gy: null as number | null };
     const moved = { x: bounds.x + dx, y: bounds.y + dy, w: bounds.w, h: bounds.h };
-    const others = page.elements
-      .filter(el => !ignoreIds.includes(el.id) && !el.hidden)
-      .map(el => rotatedBBox(el));
-    const xLines = [0, size.width / 2, size.width, ...(viewPrefs.guides ? (design.guides?.x ?? []) : [])];
-    const yLines = [0, size.height / 2, size.height, ...(viewPrefs.guides ? (design.guides?.y ?? []) : [])];
-    others.forEach(b => {
-      xLines.push(b.x, b.x + b.w / 2, b.x + b.w);
-      yLines.push(b.y, b.y + b.h / 2, b.y + b.h);
-    });
+    const { primaryX, primaryY, elemX, elemY } = collectSnapLines(ignoreIds);
     const movingX = [moved.x, moved.x + moved.w / 2, moved.x + moved.w];
     const movingY = [moved.y, moved.y + moved.h / 2, moved.y + moved.h];
 
-    let bestX: { diff: number; line: number } | null = null;
-    for (const m of movingX) {
-      for (const l of xLines) {
-        const diff = l - m;
-        if (Math.abs(diff) <= threshold && (!bestX || Math.abs(diff) < Math.abs(bestX.diff))) {
-          bestX = { diff, line: l };
-        }
-      }
-    }
-    let bestY: { diff: number; line: number } | null = null;
-    for (const m of movingY) {
-      for (const l of yLines) {
-        const diff = l - m;
-        if (Math.abs(diff) <= threshold && (!bestY || Math.abs(diff) < Math.abs(bestY.diff))) {
-          bestY = { diff, line: l };
-        }
-      }
-    }
+    const bestX = findBestSnap(movingX, primaryX, elemX, threshold);
+    const bestY = findBestSnap(movingY, primaryY, elemY, threshold);
     return {
       dx: dx + (bestX?.diff ?? 0),
       dy: dy + (bestY?.diff ?? 0),
@@ -450,52 +496,69 @@ export function Canvas({
     const ids = forcedIds ?? (selectedIds.includes(id) ? selectedIds : [id]);
     const movable = page.elements.filter(el => ids.includes(el.id) && !el.locked);
     if (!movable.length) return;
+    const startClient = { x: e.clientX, y: e.clientY };
     const start = toPage(e.clientX, e.clientY);
     const originals = new Map(movable.map(el => [el.id, { x: el.x, y: el.y, w: el.w, h: el.h, rotation: el.rotation }]));
     const rects = movable.map(el => rotatedBBox(el));
+    const startBounds = unionRect(rects);
+    const ignoreIds = movable.map(el => el.id);
     let moved = false;
     setHint(null);
 
     const move = (ev: PointerEvent) => {
+      if (!moved) {
+        if (Math.hypot(ev.clientX - startClient.x, ev.clientY - startClient.y) < MOVE_THRESHOLD) return;
+        moved = true;
+        setTransforming(true);
+        setHoveredId(null);
+        pushHistory();
+      }
       const p = toPage(ev.clientX, ev.clientY);
       let dx = p.x - start.x;
       let dy = p.y - start.y;
-      if (!moved) {
-        if (Math.hypot(dx, dy) < 1.5 / view.zoom) return;
-        moved = true;
-        pushHistory();
-      }
       if (ev.shiftKey) {
         if (Math.abs(dx) > Math.abs(dy)) dy = 0;
         else dx = 0;
       }
-      const snapped = snapDelta(dx, dy, rects, movable.map(el => el.id), 6 / view.zoom);
+      const snapEnabled = viewPrefs.snap !== false && !ev.ctrlKey && !ev.metaKey;
+      const snapped = snapEnabled
+        ? snapDelta(dx, dy, rects, ignoreIds, 5 / view.zoom)
+        : { dx, dy, gx: null as number | null, gy: null as number | null };
       setGuides({ x: snapped.gx, y: snapped.gy });
 
-      /* Live spacing: the two nearest neighbours on each axis, so the drag can
-         be placed to a real gap instead of by eye. */
-      const bounds = unionRect(rects);
-      if (bounds) {
-        const moving = { x: bounds.x + snapped.dx, y: bounds.y + snapped.dy, w: bounds.w, h: bounds.h };
-        const ignore = movable.map(el => el.id);
-        const neighbours = page.elements.filter(el => !ignore.includes(el.id) && !el.hidden).map(el => rotatedBBox(el));
+      if (startBounds) {
+        const moving = { x: startBounds.x + snapped.dx, y: startBounds.y + snapped.dy, w: startBounds.w, h: startBounds.h };
+        const neighbours = page.elements.filter(el => !ignoreIds.includes(el.id) && !el.hidden).map(el => rotatedBBox(el));
         setGaps(measureGaps(moving, neighbours));
+        setHint({
+          text: `${Math.round(moving.x)}, ${Math.round(moving.y)}`,
+          x: moving.x + moving.w / 2,
+          y: moving.y,
+        });
       }
       const updates: Record<string, Partial<El>> = {};
       movable.forEach(el => {
         const o = originals.get(el.id)!;
-        updates[el.id] = { x: round(o.x + snapped.dx, 0.1), y: round(o.y + snapped.dy, 0.1) };
+        const nx = snapped.gx !== null ? round(o.x + snapped.dx, 10) : Math.round(o.x + snapped.dx);
+        const ny = snapped.gy !== null ? round(o.y + snapped.dy, 10) : Math.round(o.y + snapped.dy);
+        updates[el.id] = { x: nx, y: ny };
       });
       updateElements(updates, { transient: true });
     };
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      window.removeEventListener('blur', up);
+      if (moved) setTransforming(false);
       setGuides({ x: null, y: null });
       setGaps([]);
+      setHint(null);
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    window.addEventListener('blur', up);
   };
 
   const groupMembers = (el: El) =>
@@ -533,99 +596,217 @@ export function Canvas({
     const bbox = single ? rotatedBBox(single) : unionRect(selected.map(el => rotatedBBox(el)));
     if (!bbox) return;
     const start = toPage(e.clientX, e.clientY);
-    const originals = new Map(selected.map(el => [el.id, { x: el.x, y: el.y, w: el.w, h: el.h, rotation: el.rotation }]));
+    const originals = new Map(selected.map(el => [el.id, structuredClone(el)]));
+    const ignoreIds = selected.map(el => el.id);
+    const { primaryX, primaryY, elemX, elemY } = collectSnapLines(ignoreIds);
     const hasE = dir.includes('e');
     const hasW = dir.includes('w');
     const hasN = dir.includes('n');
     const hasS = dir.includes('s');
+    const isCorner = (hasE || hasW) && (hasN || hasS);
     let moved = false;
 
     const center = single
       ? { x: single.x + single.w / 2, y: single.y + single.h / 2 }
       : { x: bbox.x + bbox.w / 2, y: bbox.y + bbox.h / 2 };
     const rot = single?.rotation ?? 0;
-    const startW = single?.w ?? bbox.w;
-    const startH = single?.h ?? bbox.h;
-    const aspect = startW / startH;
+    const isAxisAligned = Math.abs(rot % 360) < 0.01;
+    const startW = Math.max(1, single?.w ?? bbox.w);
+    const startH = Math.max(1, single?.h ?? bbox.h);
+    const isLine = single?.type === 'shape' && single.shape === 'line';
+    const minW = isLine ? 12 : 8;
+    const minH = isLine ? 1 : 8;
+    const defaultKeepAspect =
+      isCorner &&
+      (!single ||
+        single.type === 'text' ||
+        single.type === 'image' ||
+        single.type === 'icon' ||
+        single.type === 'qr' ||
+        single.type === 'mockup');
 
     const move = (ev: PointerEvent) => {
       if (!moved) {
         moved = true;
+        setTransforming(true);
+        setHoveredId(null);
         pushHistory();
       }
       const p = toPage(ev.clientX, ev.clientY);
+      const snapEnabled = viewPrefs.snap !== false && !ev.ctrlKey && !ev.metaKey;
+      const snapThresh = 5 / view.zoom;
+      const keepAspect = isCorner ? (defaultKeepAspect ? !ev.shiftKey : ev.shiftKey) : false;
+
       if (single) {
-        const local = rotatePoint({ x: p.x - center.x, y: p.y - center.y }, -rot);
-        let nw = hasE ? local.x + startW / 2 : hasW ? startW / 2 - local.x : startW;
-        let nh = hasS ? local.y + startH / 2 : hasN ? startH / 2 - local.y : startH;
-        nw = Math.max(8, nw);
-        nh = Math.max(8, nh);
-        if (ev.shiftKey && (hasE || hasW) && (hasN || hasS)) {
-          const s = Math.max(nw / startW, nh / startH);
+        const origSingle = originals.get(single.id)!;
+        const deltaLocal = rotatePoint({ x: p.x - start.x, y: p.y - start.y }, -rot);
+        const fromCenter = ev.altKey;
+        const mult = fromCenter ? 2 : 1;
+
+        let nw = startW + (hasE ? deltaLocal.x * mult : hasW ? -deltaLocal.x * mult : 0);
+        let nh = startH + (hasS ? deltaLocal.y * mult : hasN ? -deltaLocal.y * mult : 0);
+        let gx: number | null = null;
+        let gy: number | null = null;
+
+        if (isAxisAligned && snapEnabled && !fromCenter) {
+          if (hasE) {
+            const snap = findBestSnap([origSingle.x + nw], primaryX, elemX, snapThresh);
+            if (snap) { nw += snap.diff; gx = snap.line; }
+          } else if (hasW) {
+            const snap = findBestSnap([origSingle.x + startW - nw], primaryX, elemX, snapThresh);
+            if (snap) { nw -= snap.diff; gx = snap.line; }
+          }
+          if (hasS) {
+            const snap = findBestSnap([origSingle.y + nh], primaryY, elemY, snapThresh);
+            if (snap) { nh += snap.diff; gy = snap.line; }
+          } else if (hasN) {
+            const snap = findBestSnap([origSingle.y + startH - nh], primaryY, elemY, snapThresh);
+            if (snap) { nh -= snap.diff; gy = snap.line; }
+          }
+        }
+
+        nw = Math.max(minW, nw);
+        nh = Math.max(minH, nh);
+
+        if (keepAspect) {
+          const sx = nw / startW;
+          const sy = nh / startH;
+          const minScale = Math.max(minW / startW, minH / startH);
+          const dominant = Math.abs(sx - 1) >= Math.abs(sy - 1) ? sx : sy;
+          const s = Math.max(minScale, dominant);
           nw = startW * s;
           nh = startH * s;
         }
-        const anchorLocal = {
-          x: hasW ? startW / 2 : hasE ? -startW / 2 : 0,
-          y: hasN ? startH / 2 : hasS ? -startH / 2 : 0,
-        };
-        const anchorRot = rotatePoint(anchorLocal, rot);
-        const anchorWorld = { x: center.x + anchorRot.x, y: center.y + anchorRot.y };
-        const centerOffset = rotatePoint(
-          {
-            x: hasE ? nw / 2 : hasW ? -nw / 2 : 0,
-            y: hasS ? nh / 2 : hasN ? -nh / 2 : 0,
-          },
-          rot,
-        );
-        const newCenter = { x: anchorWorld.x + centerOffset.x, y: anchorWorld.y + centerOffset.y };
-        updateElements(
-          {
-            [single.id]: {
-              x: round(newCenter.x - nw / 2, 0.1),
-              y: round(newCenter.y - nh / 2, 0.1),
-              w: round(nw, 0.1),
-              h: round(nh, 0.1),
-            },
-          },
-          { transient: true },
-        );
-        setHint({ text: `${Math.round(nw)} × ${Math.round(nh)}`, x: newCenter.x, y: newCenter.y - nh / 2 });
+
+        setGuides({ x: gx, y: gy });
+
+        let fx: number;
+        let fy: number;
+        let fw: number;
+        let fh: number;
+        if (isAxisAligned && !fromCenter) {
+          fw = gx !== null ? round(nw, 10) : Math.round(nw);
+          fh = gy !== null ? round(nh, 10) : Math.round(nh);
+          fx = hasW ? round(origSingle.x + startW - fw, 10) : origSingle.x;
+          fy = hasN ? round(origSingle.y + startH - fh, 10) : origSingle.y;
+        } else {
+          let newCenter = center;
+          if (!fromCenter) {
+            const anchorLocal = {
+              x: hasW ? startW / 2 : hasE ? -startW / 2 : 0,
+              y: hasN ? startH / 2 : hasS ? -startH / 2 : 0,
+            };
+            const anchorRot = rotatePoint(anchorLocal, rot);
+            const anchorWorld = { x: center.x + anchorRot.x, y: center.y + anchorRot.y };
+            const centerOffset = rotatePoint(
+              {
+                x: hasE ? nw / 2 : hasW ? -nw / 2 : 0,
+                y: hasS ? nh / 2 : hasN ? -nh / 2 : 0,
+              },
+              rot,
+            );
+            newCenter = { x: anchorWorld.x + centerOffset.x, y: anchorWorld.y + centerOffset.y };
+          }
+          fw = round(nw, 10);
+          fh = round(nh, 10);
+          fx = round(newCenter.x - fw / 2, 10);
+          fy = round(newCenter.y - fh / 2, 10);
+        }
+
+        const patch: Partial<El> = { x: fx, y: fy, w: fw, h: fh };
+        let hintText = `${Math.round(fw)} × ${Math.round(fh)}`;
+
+        if (origSingle.type === 'text') {
+          if (isCorner && keepAspect) {
+            const scale = fw / startW;
+            const nextFont = clamp(round(origSingle.fontSize * scale, 10), 6, 800);
+            Object.assign(patch, {
+              fontSize: nextFont,
+              letterSpacing: round(origSingle.letterSpacing * scale, 10),
+              ...(origSingle.padding ? { padding: round(origSingle.padding * scale, 10) } : {}),
+              ...(origSingle.backgroundRadius ? { backgroundRadius: round(origSingle.backgroundRadius * scale, 10) } : {}),
+              ...(origSingle.strokeWidth ? { strokeWidth: round(origSingle.strokeWidth * scale, 10) } : {}),
+            });
+            hintText = `${Math.round(fw)} × ${Math.round(fh)} · ${Math.round(nextFont)}px`;
+          } else if ((hasE || hasW) && !hasN && !hasS) {
+            const pad = origSingle.padding ?? 0;
+            const fitH = Math.max(
+              Math.round(origSingle.fontSize * origSingle.lineHeight + pad * 2),
+              Math.round(measureTextHeight({ ...origSingle, w: fw })),
+            );
+            patch.h = fitH;
+            fh = fitH;
+            hintText = `${Math.round(fw)} × ${Math.round(fh)}`;
+          }
+        }
+
+        updateElements({ [single.id]: patch }, { transient: true });
+        setHint({ text: hintText, x: fx + fw / 2, y: fy });
       } else {
-        let nx = bbox.x;
-        let ny = bbox.y;
-        let nw = bbox.w;
-        let nh = bbox.h;
-        if (hasE) nw = p.x - bbox.x;
-        if (hasW) {
-          nw = bbox.x + bbox.w - p.x;
-          nx = p.x;
+        const dx = p.x - start.x;
+        const dy = p.y - start.y;
+        let nw = bbox.w + (hasE ? dx : hasW ? -dx : 0);
+        let nh = bbox.h + (hasS ? dy : hasN ? -dy : 0);
+        let gx: number | null = null;
+        let gy: number | null = null;
+
+        if (snapEnabled) {
+          if (hasE) {
+            const snap = findBestSnap([bbox.x + nw], primaryX, elemX, snapThresh);
+            if (snap) { nw += snap.diff; gx = snap.line; }
+          } else if (hasW) {
+            const snap = findBestSnap([bbox.x + bbox.w - nw], primaryX, elemX, snapThresh);
+            if (snap) { nw -= snap.diff; gx = snap.line; }
+          }
+          if (hasS) {
+            const snap = findBestSnap([bbox.y + nh], primaryY, elemY, snapThresh);
+            if (snap) { nh += snap.diff; gy = snap.line; }
+          } else if (hasN) {
+            const snap = findBestSnap([bbox.y + bbox.h - nh], primaryY, elemY, snapThresh);
+            if (snap) { nh -= snap.diff; gy = snap.line; }
+          }
         }
-        if (hasS) nh = p.y - bbox.y;
-        if (hasN) {
-          nh = bbox.y + bbox.h - p.y;
-          ny = p.y;
-        }
+
         nw = Math.max(20, nw);
         nh = Math.max(20, nh);
-        if (ev.shiftKey) {
-          const s = Math.max(nw / bbox.w, nh / bbox.h);
+        if (keepAspect) {
+          const sx0 = nw / bbox.w;
+          const sy0 = nh / bbox.h;
+          const minScale = Math.max(20 / bbox.w, 20 / bbox.h);
+          const s = Math.max(minScale, Math.abs(sx0 - 1) >= Math.abs(sy0 - 1) ? sx0 : sy0);
           nw = bbox.w * s;
           nh = bbox.h * s;
-          if (hasW) nx = bbox.x + bbox.w - nw;
-          if (hasN) ny = bbox.y + bbox.h - nh;
         }
+        const nx = hasW ? bbox.x + bbox.w - nw : bbox.x;
+        const ny = hasN ? bbox.y + bbox.h - nh : bbox.y;
         const sx = nw / bbox.w;
         const sy = nh / bbox.h;
+        const uniform = Math.abs(sx - sy) < 0.02;
+
+        setGuides({ x: gx, y: gy });
+
         const updates: Record<string, Partial<El>> = {};
         selected.forEach(el => {
           const o = originals.get(el.id)!;
-          updates[el.id] = {
-            x: round(nx + (o.x - bbox.x) * sx, 0.1),
-            y: round(ny + (o.y - bbox.y) * sy, 0.1),
-            w: round(o.w * sx, 0.1),
-            h: round(o.h * sy, 0.1),
+          const nextPatch: Partial<El> = {
+            x: round(nx + (o.x - bbox.x) * sx, 10),
+            y: round(ny + (o.y - bbox.y) * sy, 10),
+            w: Math.max(2, round(o.w * sx, 10)),
+            h: Math.max(2, round(o.h * sy, 10)),
           };
+          if (uniform && o.type === 'text') {
+            Object.assign(nextPatch, {
+              fontSize: clamp(round(o.fontSize * sx, 10), 6, 800),
+              letterSpacing: round(o.letterSpacing * sx, 10),
+              ...(o.padding ? { padding: round(o.padding * sx, 10) } : {}),
+              ...(o.backgroundRadius ? { backgroundRadius: round(o.backgroundRadius * sx, 10) } : {}),
+            });
+          } else if (uniform && o.type === 'shape' && o.radius) {
+            Object.assign(nextPatch, { radius: round(o.radius * sx, 10) });
+          } else if (uniform && o.type === 'image' && o.radius) {
+            Object.assign(nextPatch, { radius: round(o.radius * sx, 10) });
+          }
+          updates[el.id] = nextPatch;
         });
         updateElements(updates, { transient: true });
         setHint({ text: `${Math.round(nw)} × ${Math.round(nh)}`, x: nx + nw / 2, y: ny });
@@ -635,11 +816,16 @@ export function Canvas({
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      window.removeEventListener('blur', up);
+      if (moved) setTransforming(false);
+      setGuides({ x: null, y: null });
       setHint(null);
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
-    void aspect;
+    window.addEventListener('pointercancel', up);
+    window.addEventListener('blur', up);
   };
 
   /* ---------- rotate ---------- */
@@ -657,32 +843,79 @@ export function Canvas({
     const move = (ev: PointerEvent) => {
       if (!moved) {
         moved = true;
+        setTransforming(true);
+        setHoveredId(null);
         pushHistory();
       }
       const p = toPage(ev.clientX, ev.clientY);
       const angle = Math.atan2(p.y - center.y, p.x - center.x) * (180 / Math.PI);
       let next = startRotation + angle - startAngle;
-      if (ev.shiftKey) next = Math.round(next / 15) * 15;
+      // Normalize into (-180, 180] for clean display and snapping
+      next = ((((next + 180) % 360) + 360) % 360) - 180;
+      if (ev.shiftKey) {
+        next = Math.round(next / 15) * 15;
+      } else if (viewPrefs.snap !== false && !ev.ctrlKey && !ev.metaKey) {
+        // Gentle magnetic snap to cardinal angles (0°, ±45°, ±90°, ±135°, 180°)
+        const nearest = Math.round(next / 45) * 45;
+        if (Math.abs(next - nearest) <= 3) next = nearest;
+      }
       next = Math.round(next * 10) / 10;
+      if (Object.is(next, -0) || next === -180) next = next === -180 ? 180 : 0;
       updateElements({ [el.id]: { rotation: next } }, { transient: true });
-      setHint({ text: `${next}°`, x: center.x, y: el.y - 30 / view.zoom });
+      setHint({ text: `${next}°`, x: center.x, y: el.y - 34 / view.zoom });
     };
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      window.removeEventListener('blur', up);
+      if (moved) setTransforming(false);
       setHint(null);
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    window.addEventListener('blur', up);
   };
 
   const selectedEls = page.elements.filter(el => selectedIds.includes(el.id) && !el.hidden);
   const single = selectedEls.length === 1 ? selectedEls[0] : null;
-  const singleBox = single ? rotatedBBox(single) : null;
   const groupBox = selectedEls.length > 1 ? unionRect(selectedEls.map(el => rotatedBBox(el))) : null;
+  const hoveredEl =
+    hoveredId && !transforming && !drawMode && !editingId && !selectedIds.includes(hoveredId)
+      ? page.elements.find(el => el.id === hoveredId && !el.hidden) ?? null
+      : null;
   const handlesVisible = selectedEls.length > 0 && selectedEls.every(el => !el.locked);
-  const hs = 9 / view.zoom;
+  const cornerHs = 11 / view.zoom;
+  const edgeLen = 18 / view.zoom;
+  const edgeThick = 6 / view.zoom;
+  const hitPad = 7 / view.zoom;
   const hintScale = 1 / view.zoom;
+
+  const visibleHandlesFor = (w: number, h: number, isLine = false) => {
+    if (isLine) return HANDLES.filter(item => item.id === 'w' || item.id === 'e');
+    const sw = w * view.zoom;
+    const sh = h * view.zoom;
+    return HANDLES.filter(item => {
+      if (item.id === 'n' || item.id === 's') return sw >= 42 && sh >= 18;
+      if (item.id === 'e' || item.id === 'w') return sh >= 42 && sw >= 18;
+      return true;
+    });
+  };
+
+  const handleStyle = (h: { id: Handle; x: number; y: number }, rotation = 0): React.CSSProperties => {
+    const isH = h.id === 'n' || h.id === 's';
+    const isV = h.id === 'e' || h.id === 'w';
+    return {
+      left: `${h.x}%`,
+      top: `${h.y}%`,
+      width: isH ? edgeLen : isV ? edgeThick : cornerHs,
+      height: isV ? edgeLen : isH ? edgeThick : cornerHs,
+      borderWidth: 1.5 / view.zoom,
+      cursor: cursorForHandle(h.id, rotation),
+      ['--cv-hit-pad' as string]: `${hitPad}px`,
+    };
+  };
 
   const editText = (el: El) => {
     if (el.type === 'table') {
@@ -899,51 +1132,66 @@ export function Canvas({
 
   const renderTextEditor = (el: Extract<El, { type: 'text' }>) => {
     const pad = el.padding ?? 0;
+    const justify = el.valign === 'middle' ? 'center' : el.valign === 'bottom' ? 'flex-end' : 'flex-start';
+    const textH = Math.max(el.fontSize * el.lineHeight, measureTextHeight({ ...el, padding: 0 }));
     return (
-      <textarea
-        className="cv-text-editor"
-        value={el.text}
-        autoFocus
-        spellCheck={false}
-        onChange={e => {
-          const text = e.target.value;
-          const nextH = Math.max(el.fontSize * el.lineHeight + pad * 2, measureTextHeight({ ...el, text }));
-          updateElements({ [el.id]: { text, h: Math.round(nextH) } }, { merge: `text-${el.id}` });
-        }}
-        onBlur={() => setEditingId(null)}
+      <div
+        className="cv-text-editor-wrap"
         onPointerDown={e => e.stopPropagation()}
         onContextMenu={e => e.stopPropagation()}
-        onKeyDown={e => {
-          e.stopPropagation();
-          if (e.key === 'Escape') (e.target as HTMLTextAreaElement).blur();
-        }}
         style={{
           position: 'absolute',
           inset: 0,
-          width: '100%',
-          height: '100%',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: justify,
           padding: pad,
-          margin: 0,
-          border: 'none',
-          outline: 'none',
-          resize: 'none',
-          overflow: 'hidden',
           boxSizing: 'border-box',
           background: el.background && el.background.kind !== 'none' ? paintToCss(el.background) : 'transparent',
           borderRadius: el.backgroundRadius || 0,
-          fontFamily: FONT_CSS_STACK(el.fontFamily),
-          fontSize: el.fontSize,
-          fontWeight: el.fontWeight,
-          fontStyle: el.italic ? 'italic' : 'normal',
-          color: el.color,
-          lineHeight: el.lineHeight,
-          letterSpacing: el.letterSpacing,
-          textAlign: el.align,
-          textTransform: el.uppercase ? 'uppercase' : 'none',
-          textDecoration: el.underline ? 'underline' : 'none',
           zIndex: 6,
         }}
-      />
+      >
+        <textarea
+          className="cv-text-editor"
+          value={el.text}
+          autoFocus
+          spellCheck={false}
+          onChange={e => {
+            const text = e.target.value;
+            const measured = Math.max(el.fontSize * el.lineHeight + pad * 2, measureTextHeight({ ...el, text }));
+            updateElements({ [el.id]: { text, h: Math.max(el.h, Math.round(measured)) } }, { merge: `text-${el.id}` });
+          }}
+          onBlur={() => setEditingId(null)}
+          onKeyDown={e => {
+            e.stopPropagation();
+            if (e.key === 'Escape') (e.target as HTMLTextAreaElement).blur();
+          }}
+          style={{
+            width: '100%',
+            height: Math.min(Math.max(1, el.h - pad * 2), Math.ceil(textH + 4)),
+            minHeight: Math.ceil(el.fontSize * el.lineHeight),
+            padding: 0,
+            margin: 0,
+            border: 'none',
+            outline: 'none',
+            resize: 'none',
+            overflow: 'hidden',
+            boxSizing: 'border-box',
+            background: 'transparent',
+            fontFamily: FONT_CSS_STACK(el.fontFamily),
+            fontSize: el.fontSize,
+            fontWeight: el.fontWeight,
+            fontStyle: el.italic ? 'italic' : 'normal',
+            color: el.color,
+            lineHeight: el.lineHeight,
+            letterSpacing: el.letterSpacing,
+            textAlign: el.align,
+            textTransform: el.uppercase ? 'uppercase' : 'none',
+            textDecoration: el.underline ? 'underline' : 'none',
+          }}
+        />
+      </div>
     );
   };
 
@@ -969,10 +1217,12 @@ export function Canvas({
       }
       onSetGuides({ x: axis === 'x' ? arr : cur.x, y: axis === 'y' ? arr : cur.y });
     };
-    const up = (ev: PointerEvent) => {
+    const up = (ev?: PointerEvent | FocusEvent) => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
-      if (idx === null) return;
+      window.removeEventListener('pointercancel', up);
+      window.removeEventListener('blur', up);
+      if (idx === null || !ev || !('clientX' in ev)) return;
       const p = toPage(ev.clientX, ev.clientY);
       const val = axis === 'x' ? p.x : p.y;
       const limit = axis === 'x' ? size.width : size.height;
@@ -983,13 +1233,17 @@ export function Canvas({
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    window.addEventListener('blur', up);
   };
 
   return (
     <div
       className={`cv-viewport ${space ? 'is-space' : ''} ${panning ? 'is-panning' : ''}`}
+      data-transforming={transforming ? '1' : undefined}
       ref={viewportRef}
       onPointerDown={onViewportDown}
+      onPointerLeave={() => setHoveredId(null)}
       onContextMenu={e => {
         const target = e.target as HTMLElement;
         if (target.tagName === 'TEXTAREA' || target.tagName === 'INPUT') return;
@@ -1020,11 +1274,13 @@ export function Canvas({
             )}
             {page.elements.map(el => {
               if (el.hidden) return null;
+              const isSelected = selectedIds.includes(el.id);
+              const isHollow = el.type === 'shape' && el.fill.kind === 'none' && el.shape !== 'line' && !isSelected;
               return (
                 <div
                   key={el.id}
                   data-element-id={el.id}
-                  className={`cv-el ${selectedIds.includes(el.id) ? 'is-selected' : ''} ${el.locked ? 'is-locked' : ''}`}
+                  className={`cv-el ${isSelected ? 'is-selected' : ''} ${el.locked ? 'is-locked' : ''} ${isHollow ? 'is-hollow' : ''}`}
                   style={{
                     left: el.x,
                     top: el.y,
@@ -1033,7 +1289,10 @@ export function Canvas({
                     transform: `rotate(${el.rotation}deg)`,
                     opacity: el.opacity,
                     cursor: el.locked ? 'default' : space ? 'grab' : 'move',
+                    pointerEvents: isHollow ? 'none' : undefined,
                   }}
+                  onPointerEnter={() => { if (!transforming) setHoveredId(el.id); }}
+                  onPointerLeave={() => setHoveredId(prev => (prev === el.id ? null : prev))}
                   onPointerDown={e => onElementDown(e, el)}
                   onContextMenu={e => {
                     e.preventDefault();
@@ -1055,8 +1314,8 @@ export function Canvas({
                           onExit={() => setEditingId(null)}
                         />
                       )
-                      : <ElementView el={el} page={page} />}
-                  {el.locked && selectedIds.includes(el.id) && (
+                      : <ElementView el={el} page={page} hitHollow={isHollow} />}
+                  {el.locked && isSelected && (
                     <span className="cv-lock-badge"><EditrimIcon name="lock" size={Math.max(8, 10 / view.zoom)} /></span>
                   )}
                 </div>
@@ -1213,6 +1472,21 @@ export function Canvas({
             </div>
           ))}
 
+          {hoveredEl && (
+            <div
+              className="cv-hover-box"
+              aria-hidden="true"
+              style={{
+                left: hoveredEl.x,
+                top: hoveredEl.y,
+                width: hoveredEl.w,
+                height: hoveredEl.h,
+                transform: `rotate(${hoveredEl.rotation}deg)`,
+                borderWidth: 1.25 / view.zoom,
+              }}
+            />
+          )}
+
           {groupBox && (
             <div
               className="cv-sel-group"
@@ -1224,18 +1498,12 @@ export function Canvas({
                 borderWidth: 1.5 / view.zoom,
               }}
             >
-              {handlesVisible && HANDLES.map(h => (
+              {handlesVisible && visibleHandlesFor(groupBox.w, groupBox.h).map(h => (
                 <span
                   key={h.id}
-                  className="cv-handle"
-                  style={{
-                    left: `${h.x}%`,
-                    top: `${h.y}%`,
-                    width: hs,
-                    height: hs,
-                    borderWidth: 1.5 / view.zoom,
-                    cursor: CURSORS[h.id],
-                  }}
+                  data-handle={h.id}
+                  className={`cv-handle ${h.id.length === 1 ? 'is-edge' : 'is-corner'}`}
+                  style={handleStyle(h, 0)}
                   onPointerDown={e => startResize(e, h.id)}
                 />
               ))}
@@ -1258,33 +1526,28 @@ export function Canvas({
                 <>
                   <div
                     className="cv-rotate-stem"
-                    style={{ width: 1 / view.zoom, height: 26 / view.zoom, top: -26 / view.zoom }}
+                    style={{ width: 1.25 / view.zoom, height: 24 / view.zoom, top: -24 / view.zoom }}
                   />
                   <span
                     className="cv-rotate"
                     style={{
-                      width: 18 / view.zoom,
-                      height: 18 / view.zoom,
-                      top: -35 / view.zoom,
+                      width: 20 / view.zoom,
+                      height: 20 / view.zoom,
+                      top: -34 / view.zoom,
                       borderWidth: 1.5 / view.zoom,
+                      ['--cv-hit-pad' as string]: `${hitPad}px`,
                     }}
                     onPointerDown={startRotate}
-                    title="Rotate"
+                    title="Rotate (Shift for 15° steps)"
                   >
                     <EditrimIcon name="rotate" size={11 / view.zoom} strokeWidth={2} className="cv-rotate-icon" />
                   </span>
-                  {HANDLES.map(h => (
+                  {visibleHandlesFor(single.w, single.h, single.type === 'shape' && single.shape === 'line').map(h => (
                     <span
                       key={h.id}
-                      className="cv-handle"
-                      style={{
-                        left: `${h.x}%`,
-                        top: `${h.y}%`,
-                        width: hs,
-                        height: hs,
-                        borderWidth: 1.5 / view.zoom,
-                        cursor: CURSORS[h.id],
-                      }}
+                      data-handle={h.id}
+                      className={`cv-handle ${h.id.length === 1 ? 'is-edge' : 'is-corner'}`}
+                      style={handleStyle(h, single.rotation)}
                       onPointerDown={e => startResize(e, h.id)}
                     />
                   ))}

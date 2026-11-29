@@ -63,13 +63,29 @@ export function InlineAiBar({
     const selection = document.querySelector<HTMLElement>('.cv-sel');
     if (selection) {
       const rect = selection.getBoundingClientRect();
+      const area = document.querySelector<HTMLElement>('.ed-canvas-area');
+      const strip = document.querySelector<HTMLElement>('.page-strip');
+      const areaRect = area?.getBoundingClientRect();
+      const stripTop = strip?.getBoundingClientRect().top ?? areaRect?.bottom ?? window.innerHeight;
       if (!expanded) {
-        // Compact trigger sits just above the selection, clear of the rotate handle.
+        // Place the compact AI trigger cleanly below the selection so it never
+        // collides with the rotate handle or SelectionToolbar above.
+        const qb = document.querySelector<HTMLElement>('.cv-quickbar');
+        const qbRect = qb?.getBoundingClientRect();
         setPos(prev => {
-          const below = rect.top - 46 < 12 + height;
-          const left = clampLeft(rect.left + rect.width / 2);
-          const top = below ? rect.bottom + 12 : rect.top - 46;
-          const flip = below || rect.top < 260;
+          const areaMinLeft = areaRect ? areaRect.left + 12 + half : minLeft;
+          const areaMaxLeft = areaRect ? areaRect.right - 12 - half : maxLeft;
+          const left = areaMaxLeft >= areaMinLeft
+            ? Math.min(Math.max(rect.left + rect.width / 2, areaMinLeft), areaMaxLeft)
+            : clampLeft(rect.left + rect.width / 2);
+          let belowTop = rect.bottom + 14;
+          if (qbRect && qb?.classList.contains('is-below')) {
+            belowTop = Math.max(belowTop, qbRect.bottom + 8);
+          }
+          const fitsBelow = belowTop + height <= stripTop - 10;
+          const top = fitsBelow ? belowTop : Math.max((areaRect?.top ?? 12) + 12 + height, stripTop - 12);
+          const below = fitsBelow;
+          const flip = below;
           if (prev && Math.abs(prev.left - left) < 0.5 && Math.abs(prev.top - top) < 0.5 && prev.drop === 8 && prev.flip === flip && prev.below === below) {
             return prev;
           }
@@ -79,14 +95,10 @@ export function InlineAiBar({
       }
 
       // Expanded actions dock above the page strip so they never cover the artboard.
-      const area = document.querySelector<HTMLElement>('.ed-canvas-area');
-      const strip = document.querySelector<HTMLElement>('.page-strip');
-      if (!area) {
+      if (!areaRect) {
         setPos(null);
         return;
       }
-      const areaRect = area.getBoundingClientRect();
-      const stripTop = strip?.getBoundingClientRect().top ?? areaRect.bottom;
       setPos(prev => {
         const left = clampLeft(areaRect.left + areaRect.width / 2);
         const top = Math.max(12 + height, stripTop - 12);

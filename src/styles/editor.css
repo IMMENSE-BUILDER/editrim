@@ -1175,6 +1175,15 @@
   left: 0;
 }
 
+.cv-hover-box {
+  position: absolute;
+  z-index: 27;
+  border: 1.25px solid color-mix(in srgb, var(--cobalt) 62%, transparent);
+  pointer-events: none;
+  transform-origin: center center;
+  box-sizing: border-box;
+}
+
 .cv-sel,
 .cv-sel-group {
   position: absolute;
@@ -1194,11 +1203,27 @@
   position: absolute;
   background: #fff;
   border: 1.5px solid var(--cobalt);
-  border-radius: 2px;
+  border-radius: 999px;
   transform: translate(-50%, -50%);
   pointer-events: auto;
-  box-shadow: 0 1px 3px rgba(20, 19, 15, 0.18);
+  box-shadow: 0 1px 4px rgba(20, 19, 15, 0.22);
+  box-sizing: border-box;
   z-index: 32;
+  touch-action: none;
+  transition: background 0.1s ease, box-shadow 0.1s ease;
+}
+
+.cv-handle::after {
+  content: '';
+  position: absolute;
+  inset: calc(var(--cv-hit-pad, 7px) * -1);
+  border-radius: 999px;
+}
+
+.cv-handle:hover,
+.cv-handle:active {
+  background: var(--cobalt);
+  box-shadow: 0 0 0 2px rgba(36, 64, 240, 0.22);
 }
 
 .cv-rotate {
@@ -1214,7 +1239,21 @@
   pointer-events: auto;
   cursor: grab;
   box-shadow: 0 1px 4px rgba(20, 19, 15, 0.2);
+  box-sizing: border-box;
   z-index: 33;
+  touch-action: none;
+}
+
+.cv-rotate::after {
+  content: '';
+  position: absolute;
+  inset: calc(var(--cv-hit-pad, 7px) * -1);
+  border-radius: 999px;
+}
+
+.cv-rotate:hover {
+  background: var(--cobalt);
+  color: #fff;
 }
 
 .cv-rotate:active {
@@ -1644,6 +1683,69 @@ body:has(.editor) .toast-stack {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 6px;
+}
+
+.insp-pos-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.insp-mini-btn {
+  height: 21px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--chrome-2);
+  color: var(--muted);
+  font-size: 9.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.insp-mini-btn:hover {
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+
+.insp-mini-btn.active {
+  background: var(--cobalt-soft);
+  border-color: var(--cobalt);
+  color: var(--cobalt);
+}
+
+.insp-fit-btn {
+  height: 29px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--chrome-2);
+  color: var(--ink-soft);
+  font-size: 10.5px;
+  font-weight: 550;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.insp-fit-btn:hover {
+  background: var(--card);
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.num-label.is-scrubbable {
+  cursor: ew-resize;
+  user-select: none;
+}
+
+.num-label.is-scrubbable:hover {
+  color: var(--cobalt);
 }
 
 .num-field {

@@ -19,8 +19,8 @@ import {
 import { fontByFamily, FONTS } from '../lib/fonts';
 import { PALETTES } from '../lib/palettes';
 import { addAsset } from '../lib/storage';
-import { canvasToBlob, renderPageCanvas } from '../lib/render';
-import { compressImage } from '../lib/utils';
+import { canvasToBlob, measureTextHeight, renderPageCanvas } from '../lib/render';
+import { compressImage, round } from '../lib/utils';
 import { createChart, createConnector, createText } from './factory';
 import { uid } from '../lib/utils';
 import { runInpaint, runMagicGrab, runRemoveBackground } from '../lib/magic/client';
@@ -57,6 +57,7 @@ const typeIcon = (el: El) => {
 export function Inspector({ store, brand, onEditText, onOpenBackground, onOpenResize, onOpenBrand, onClose }: Props) {
   const [tab, setTab] = useState<'design' | 'layers'>('design');
   const [alignTarget, setAlignTarget] = useState<'page' | 'selection'>('page');
+  const [lockRatio, setLockRatio] = useState(false);
   const [csvDraft, setCsvDraft] = useState('');
   const [gridCellIndex, setGridCellIndex] = useState<number | null>(null);
   const [magicBusy, setMagicBusy] = useState<string | null>(null);
@@ -339,6 +340,90 @@ export function Inspector({ store, brand, onEditText, onOpenBackground, onOpenRe
             </InspectorSection>
           )}
 
+          {single && (
+            <InspectorSection
+              title="Position & size"
+              action={
+                <div className="insp-pos-actions">
+                  <button
+                    type="button"
+                    className={`insp-mini-btn ${lockRatio ? 'active' : ''}`}
+                    onClick={() => setLockRatio(v => !v)}
+                    title={lockRatio ? 'Unlock aspect ratio' : 'Lock aspect ratio'}
+                    aria-pressed={lockRatio}
+                  >
+                    <EditrimIcon name={lockRatio ? 'lock' : 'unlock'} size={11} />
+                    <span>Ratio</span>
+                  </button>
+                  {single.rotation !== 0 && (
+                    <button
+                      type="button"
+                      className="insp-mini-btn"
+                      onClick={() => patch({ rotation: 0 })}
+                      title="Reset rotation to 0°"
+                    >
+                      0°
+                    </button>
+                  )}
+                </div>
+              }
+            >
+              <div className="insp-grid-2">
+                <NumberField label="X" value={single.x} onChange={n => patch({ x: n }, 'x')} />
+                <NumberField label="Y" value={single.y} onChange={n => patch({ y: n }, 'y')} />
+                <NumberField
+                  label="W"
+                  value={single.w}
+                  min={8}
+                  onChange={n => {
+                    if (lockRatio && single.w > 0) {
+                      const ratio = single.h / single.w;
+                      patch({ w: n, h: Math.max(2, round(n * ratio, 10)) }, 'w');
+                    } else {
+                      patch({ w: n }, 'w');
+                    }
+                  }}
+                />
+                <NumberField
+                  label="H"
+                  value={single.h}
+                  min={single.type === 'shape' && single.shape === 'line' ? 1 : 8}
+                  onChange={n => {
+                    if (lockRatio && single.h > 0) {
+                      const ratio = single.w / single.h;
+                      patch({ h: n, w: Math.max(8, round(n * ratio, 10)) }, 'h');
+                    } else {
+                      patch({ h: n }, 'h');
+                    }
+                  }}
+                />
+                <NumberField label="Rotate" value={single.rotation} min={-360} max={360} onChange={n => patch({ rotation: n }, 'rotation')} suffix="°" />
+                <button
+                  type="button"
+                  className="insp-fit-btn"
+                  onClick={() => {
+                    const pad = 0;
+                    const scale = Math.min((design.size.width - pad * 2) / Math.max(1, single.w), (design.size.height - pad * 2) / Math.max(1, single.h));
+                    const fw = Math.round(single.w * scale);
+                    const fh = Math.round(single.h * scale);
+                    patch({
+                      x: Math.round((design.size.width - fw) / 2),
+                      y: Math.round((design.size.height - fh) / 2),
+                      w: fw,
+                      h: fh,
+                      rotation: 0,
+                    });
+                  }}
+                  title="Scale proportionally and centre to fit the canvas"
+                >
+                  <EditrimIcon name="fit" size={12} />
+                  <span>Fit page</span>
+                </button>
+              </div>
+              <SliderField label="Opacity" value={Math.round(single.opacity * 100)} min={0} max={100} onChange={v => patchAll({ opacity: v / 100 }, 'opacity')} format={v => `${v}%`} />
+            </InspectorSection>
+          )}
+
           {text && (
             <InspectorSection
               title="Text"
@@ -346,7 +431,17 @@ export function Inspector({ store, brand, onEditText, onOpenBackground, onOpenRe
             >
               <FontField value={text.fontFamily} onChange={f => patch({ fontFamily: f } as Partial<TextElement>)} />
               <div className="insp-grid-2" style={{ marginTop: 10 }}>
-                <NumberField label="Size" value={text.fontSize} min={4} max={800} onChange={n => patch({ fontSize: n } as Partial<TextElement>, 'font-size')} />
+                <NumberField
+                  label="Size"
+                  value={text.fontSize}
+                  min={6}
+                  max={800}
+                  onChange={n => {
+                    const pad = text.padding ?? 0;
+                    const measured = Math.max(n * text.lineHeight + pad * 2, measureTextHeight({ ...text, fontSize: n }));
+                    patch({ fontSize: n, h: Math.max(text.h, Math.round(measured)) } as Partial<TextElement>, 'font-size');
+                  }}
+                />
                 <label className="num-field">
                   <span className="num-label">Weight</span>
                   <select
@@ -361,7 +456,18 @@ export function Inspector({ store, brand, onEditText, onOpenBackground, onOpenRe
                 </label>
               </div>
               <div className="insp-grid-2" style={{ marginTop: 8 }}>
-                <NumberField label="Line" value={text.lineHeight} min={0.7} max={3} step={0.05} onChange={n => patch({ lineHeight: n } as Partial<TextElement>, 'line-height')} />
+                <NumberField
+                  label="Line"
+                  value={text.lineHeight}
+                  min={0.7}
+                  max={3}
+                  step={0.05}
+                  onChange={n => {
+                    const pad = text.padding ?? 0;
+                    const measured = Math.max(text.fontSize * n + pad * 2, measureTextHeight({ ...text, lineHeight: n }));
+                    patch({ lineHeight: n, h: Math.max(text.h, Math.round(measured)) } as Partial<TextElement>, 'line-height');
+                  }}
+                />
                 <NumberField label="Spacing" value={text.letterSpacing} min={-20} max={60} step={0.5} onChange={n => patch({ letterSpacing: n } as Partial<TextElement>, 'letter-spacing')} />
               </div>
               <div className="insp-row" style={{ marginTop: 10 }}>
@@ -1140,48 +1246,36 @@ export function Inspector({ store, brand, onEditText, onOpenBackground, onOpenRe
           </InspectorSection>
 
           {single && (
-            <>
-              <InspectorSection title="Link">
-                <label className="field">
-                  <span className="field-label">External URL</span>
-                  <input
-                    className="insp-input"
-                    placeholder="https://..."
-                    value={single.link?.url ?? ''}
-                    onChange={e => {
-                      const url = e.target.value.trim();
-                      patch({ link: url || single.link?.pageId ? { ...single.link, url: url || undefined } : undefined }, 'el-link-url');
-                    }}
-                  />
-                </label>
-                <label className="field" style={{ marginTop: 8 }}>
-                  <span className="field-label">Go to page</span>
-                  <select
-                    className="insp-select"
-                    value={single.link?.pageId ?? ''}
-                    onChange={e => {
-                      const pageId = e.target.value || undefined;
-                      patch({ link: pageId || single.link?.url ? { ...single.link, pageId } : undefined });
-                    }}
-                  >
-                    <option value="">None</option>
-                    {design.pages.map((p, pi) => (
-                      <option key={p.id} value={p.id}>{pi + 1}. {p.name}</option>
-                    ))}
-                  </select>
-                </label>
-              </InspectorSection>
-              <InspectorSection title="Position & size">
-              <div className="insp-grid-2">
-                <NumberField label="X" value={single.x} onChange={n => patch({ x: n }, 'x')} />
-                <NumberField label="Y" value={single.y} onChange={n => patch({ y: n }, 'y')} />
-                <NumberField label="W" value={single.w} min={2} onChange={n => patch({ w: n }, 'w')} />
-                <NumberField label="H" value={single.h} min={2} onChange={n => patch({ h: n }, 'h')} />
-                <NumberField label="Rotate" value={single.rotation} min={-360} max={360} onChange={n => patch({ rotation: n }, 'rotation')} suffix="°" />
-              </div>
-              <SliderField label="Opacity" value={Math.round(single.opacity * 100)} min={0} max={100} onChange={v => patchAll({ opacity: v / 100 }, 'opacity')} format={v => `${v}%`} />
+            <InspectorSection title="Link">
+              <label className="field">
+                <span className="field-label">External URL</span>
+                <input
+                  className="insp-input"
+                  placeholder="https://..."
+                  value={single.link?.url ?? ''}
+                  onChange={e => {
+                    const url = e.target.value.trim();
+                    patch({ link: url || single.link?.pageId ? { ...single.link, url: url || undefined } : undefined }, 'el-link-url');
+                  }}
+                />
+              </label>
+              <label className="field" style={{ marginTop: 8 }}>
+                <span className="field-label">Go to page</span>
+                <select
+                  className="insp-select"
+                  value={single.link?.pageId ?? ''}
+                  onChange={e => {
+                    const pageId = e.target.value || undefined;
+                    patch({ link: pageId || single.link?.url ? { ...single.link, pageId } : undefined });
+                  }}
+                >
+                  <option value="">None</option>
+                  {design.pages.map((p, pi) => (
+                    <option key={p.id} value={p.id}>{pi + 1}. {p.name}</option>
+                  ))}
+                </select>
+              </label>
             </InspectorSection>
-            </>
           )}
 
           <div className="insp-brand-strip">

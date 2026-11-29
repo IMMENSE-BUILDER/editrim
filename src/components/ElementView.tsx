@@ -70,11 +70,12 @@ function PaintFill({ paint, id }: { paint: Paint; id: string }) {
   );
 }
 
-export function ShapeView({ el }: { el: ShapeElement }) {
+export function ShapeView({ el, hitHollow }: { el: ShapeElement; hitHollow?: boolean }) {
   const rawId = useId();
   const gid = `g${rawId.replace(/[^a-zA-Z0-9]/g, '')}`;
   const fill = el.fill.kind === 'linear' ? `url(#${gid})` : el.fill.kind === 'solid' ? el.fill.color : 'none';
   const stroke = el.stroke === 'transparent' ? 'none' : el.stroke;
+  const isHollow = Boolean(hitHollow && el.fill.kind === 'none' && el.shape !== 'line');
   const common = {
     fill,
     stroke,
@@ -83,13 +84,23 @@ export function ShapeView({ el }: { el: ShapeElement }) {
     strokeLinejoin: 'round' as const,
     strokeLinecap: 'round' as const,
   };
+  const hitStrokeWidth = Math.max(el.strokeWidth || 2, 22);
+  const hitProps = {
+    fill: 'none',
+    stroke: 'transparent',
+    strokeWidth: hitStrokeWidth,
+    style: { pointerEvents: 'stroke' as const },
+  };
   const shadow = el.shadow ? { filter: `drop-shadow(${shadowToCss(el.shadow)})` } : undefined;
 
   let node;
+  let hitNode = null;
   if (el.shape === 'rect') {
     node = <rect width={el.w} height={el.h} rx={el.radius} {...common} />;
+    if (isHollow) hitNode = <rect width={el.w} height={el.h} rx={el.radius} {...hitProps} />;
   } else if (el.shape === 'ellipse') {
     node = <ellipse cx={el.w / 2} cy={el.h / 2} rx={el.w / 2} ry={el.h / 2} {...common} />;
+    if (isHollow) hitNode = <ellipse cx={el.w / 2} cy={el.h / 2} rx={el.w / 2} ry={el.h / 2} {...hitProps} />;
   } else if (el.shape === 'line') {
     node = (
       <line
@@ -103,20 +114,37 @@ export function ShapeView({ el }: { el: ShapeElement }) {
         strokeDasharray={el.dash ? `${(el.strokeWidth || 2) * 3} ${(el.strokeWidth || 2) * 2}` : undefined}
       />
     );
+    hitNode = <line x1={0} y1={el.h / 2} x2={el.w} y2={el.h / 2} {...hitProps} />;
   } else if (el.shape === 'star') {
     node = <polygon points={starPoints(el.w, el.h)} {...common} />;
+    if (isHollow) hitNode = <polygon points={starPoints(el.w, el.h)} {...hitProps} />;
   } else if (el.shape === 'burst') {
     node = <polygon points={burstPoints(el.w, el.h)} {...common} />;
+    if (isHollow) hitNode = <polygon points={burstPoints(el.w, el.h)} {...hitProps} />;
   } else if (el.shape === 'ring') {
     node = <path d={shapePath(el)} fillRule="evenodd" {...common} />;
+    if (isHollow) hitNode = <path d={shapePath(el)} fillRule="evenodd" {...hitProps} />;
   } else {
     node = <path d={shapePath(el)} {...common} />;
+    if (isHollow) hitNode = <path d={shapePath(el)} {...hitProps} />;
   }
 
   return (
-    <svg width="100%" height="100%" viewBox={`0 0 ${el.w} ${el.h}`} preserveAspectRatio="none" style={shadow} aria-hidden="true">
+    <svg
+      width="100%"
+      height="100%"
+      viewBox={`0 0 ${Math.max(1, el.w)} ${Math.max(1, el.h)}`}
+      preserveAspectRatio="none"
+      style={{
+        ...shadow,
+        overflow: el.shape === 'line' || isHollow ? 'visible' : undefined,
+        pointerEvents: isHollow ? 'none' : undefined,
+      }}
+      aria-hidden="true"
+    >
       <PaintFill paint={el.fill} id={gid} />
       {node}
+      {hitNode}
     </svg>
   );
 }
@@ -318,11 +346,11 @@ function RichPrimsView({ el, page }: { el: El; page?: Page }) {
   return <div style={{ width: '100%', height: '100%', filter }} dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
-export function ElementView({ el, page }: { el: El; page?: Page }) {
+export function ElementView({ el, page, hitHollow }: { el: El; page?: Page; hitHollow?: boolean }) {
   const rich = buildPrims(el, page);
   if (rich !== null) return <RichPrimsView el={el} page={page} />;
   if (el.type === 'text') return <TextView el={el} />;
-  if (el.type === 'shape') return <ShapeView el={el} />;
+  if (el.type === 'shape') return <ShapeView el={el} hitHollow={hitHollow} />;
   if (el.type === 'image') return <ImageView el={el} />;
   if (el.type === 'icon') {
     const icon = iconById(el.icon);

@@ -17,6 +17,7 @@ import { HistoryDrawer } from '../components/HistoryDrawer';
 import { BulkCreateModal } from '../components/BulkCreateModal';
 import { CommandBar } from '../components/CommandBar';
 import { InlineAiBar } from '../components/InlineAiBar';
+import { SelectionToolbar } from '../components/SelectionToolbar';
 import { useToast } from '../components/Toast';
 import { useSurface } from '../hooks/useSurface';
 import { useMediaQuery } from '../hooks/useMediaQuery';
@@ -247,14 +248,15 @@ function EditorWorkspace({ initial }: { initial: Design }) {
     shapeAssist: true,
   }));
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
+  const [canvasTransforming, setCanvasTransforming] = useState(false);
   const [viewPrefs, setViewPrefs] = useState<ViewPrefs>(() => {
     try {
       const raw = localStorage.getItem('editrim_view_prefs');
-      if (raw) return { rulers: false, margins: false, bleed: false, guides: true, grid: true, ...JSON.parse(raw) };
+      if (raw) return { rulers: false, margins: false, bleed: false, guides: true, grid: true, snap: true, ...JSON.parse(raw) };
     } catch {
       // ignore storage errors
     }
-    return { rulers: false, margins: false, bleed: false, guides: true, grid: true };
+    return { rulers: false, margins: false, bleed: false, guides: true, grid: true, snap: true };
   });
 
   useEffect(() => {
@@ -960,6 +962,10 @@ function EditorWorkspace({ initial }: { initial: Design }) {
                     <Switch size="sm" color="#2440F0" checked={viewPrefs.grid !== false} onChange={grid => setViewPrefs(p => ({ ...p, grid }))} label="" />
                   </div>
                   <div className="ed-view-row">
+                    <span>Snap to guides <small>Hold Ctrl to bypass</small></span>
+                    <Switch size="sm" color="#2440F0" checked={viewPrefs.snap !== false} onChange={snap => setViewPrefs(p => ({ ...p, snap }))} label="" />
+                  </div>
+                  <div className="ed-view-row">
                     <span>Rulers <small>Shift+R</small></span>
                     <Switch size="sm" color="#2440F0" checked={viewPrefs.rulers} onChange={rulers => setViewPrefs(p => ({ ...p, rulers }))} label="" />
                   </div>
@@ -1119,6 +1125,7 @@ function EditorWorkspace({ initial }: { initial: Design }) {
             onCanvasContextMenu={openCanvasMenu}
             onCommentClick={openCommentThread}
             onOpenShortcuts={() => setShortcutsOpen(true)}
+            onTransformingChange={setCanvasTransforming}
           />
           <div className="page-strip" onPointerDown={e => e.stopPropagation()}>
             <div className="page-strip-scroll">
@@ -1235,7 +1242,12 @@ function EditorWorkspace({ initial }: { initial: Design }) {
         }}
       />
       <CommandBar open={commandOpen} onClose={() => setCommandOpen(false)} commands={commands} />
-      {selectedText && !store.editingId && (
+      <SelectionToolbar
+        store={store}
+        transforming={canvasTransforming}
+        onEditText={() => selectedText && store.setEditingId(selectedText.id)}
+      />
+      {selectedText && !store.editingId && !canvasTransforming && (
         <InlineAiBar text={selectedText} brandVoice={brand.voice} onApply={applyInlineAi} />
       )}
       {contextMenu && (
