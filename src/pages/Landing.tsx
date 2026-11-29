@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { GlassBadge, GlassButton, GlassCard, GlassTabs } from '@/components/liquid-glass';
 import { SiteHeader, SiteFooter } from '../components/SiteChrome';
 import { DitherWave } from '../components/DitherWave';
+import { StudioBoardBanner } from '../components/StudioBoardBanner';
 import { EditrimIcon, type EditrimIconName } from '../components/EditrimIcon';
 import { PagePreview } from '../components/PagePreview';
 import { TemplateCard } from '../components/TemplateCard';
@@ -171,6 +172,8 @@ export default function Landing() {
           <div><strong>0</strong><span>sign-ups required</span></div>
         </GlassCard>
       </section>
+
+      <StudioBoardBanner variant="landing" />
 
       <div className="marquee" aria-hidden="true">
         <div className="marquee-track">

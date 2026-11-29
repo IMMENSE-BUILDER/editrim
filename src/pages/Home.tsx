@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { BrandMark } from '../components/Brand';
 import { DitherWave } from '../components/DitherWave';
+import { StudioBoardBanner } from '../components/StudioBoardBanner';
 import { EditrimIcon, type EditrimIconName } from '../components/EditrimIcon';
 import { CreateDesignModal, type CreateDesignSection } from '../components/CreateDesignModal';
 import { BrandKitModal } from '../components/BrandKitModal';
@@ -657,32 +658,35 @@ export default function Home() {
             </div>
 
             {!hasSearch && view === 'home' && (
-              <div className="home-categories">
-                {categories.map((cat, i) => {
-                  return (
-                    <div className="home-cat-wrap" key={cat.id}>
-                      {i === 1 && <span className="home-cat-sep" />}
-                      <div className={`home-cat ${cat.outline ? 'is-outline' : ''} tone-${cat.tone}`} style={{ '--icon-index': i } as CSSProperties}>
-                        <div className="home-cat-tile">
-                          {!cat.outline && <span className="home-cat-orb" aria-hidden="true" />}
-                          <GlassButton
-                            material="clear"
-                            size="lg"
-                            tint={cat.outline ? 0.12 : 0.08}
-                            className="home-cat-glass !w-[52px] !h-[52px] !px-0 rounded-[18px]"
-                            onClick={cat.run}
-                            title={cat.label}
-                            aria-label={cat.label}
-                          >
-                            <EditrimIcon name={cat.icon} size={22} />
-                          </GlassButton>
+              <>
+                <div className="home-categories">
+                  {categories.map((cat, i) => {
+                    return (
+                      <div className="home-cat-wrap" key={cat.id}>
+                        {i === 1 && <span className="home-cat-sep" />}
+                        <div className={`home-cat ${cat.outline ? 'is-outline' : ''} tone-${cat.tone}`} style={{ '--icon-index': i } as CSSProperties}>
+                          <div className="home-cat-tile">
+                            {!cat.outline && <span className="home-cat-orb" aria-hidden="true" />}
+                            <GlassButton
+                              material="clear"
+                              size="lg"
+                              tint={cat.outline ? 0.12 : 0.08}
+                              className="home-cat-glass !w-[52px] !h-[52px] !px-0 rounded-[18px]"
+                              onClick={cat.run}
+                              title={cat.label}
+                              aria-label={cat.label}
+                            >
+                              <EditrimIcon name={cat.icon} size={22} />
+                            </GlassButton>
+                          </div>
+                          <span className="home-cat-label" onClick={cat.run}>{cat.label}</span>
                         </div>
-                        <span className="home-cat-label" onClick={cat.run}>{cat.label}</span>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
+                <StudioBoardBanner variant="dashboard" />
+              </>
             )}
 
             {hasSearch && (

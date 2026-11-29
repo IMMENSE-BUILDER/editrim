@@ -151,6 +151,7 @@ function EditorWorkspace({ initial }: { initial: Design }) {
   const navigate = useNavigate();
   const [panel, setPanel] = useState<PanelTab | null>(() => {
     if (typeof window !== 'undefined' && window.location.hash === '#ai') return 'ai';
+    if (typeof window !== 'undefined' && window.location.hash === '#board') return 'board';
     if (initial.category === 'Whiteboard') return 'board';
     return typeof window !== 'undefined' && window.innerWidth > 1180 ? 'templates' : null;
   });
