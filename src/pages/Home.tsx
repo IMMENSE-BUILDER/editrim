@@ -19,6 +19,7 @@ import {
   Sparkles, Table2, Trash2, Upload, UtensilsCrossed, Wand2, X, Crown,
 } from 'lucide-react';
 import { BrandMark } from '../components/Brand';
+import { DitherWave } from '../components/DitherWave';
 import { EditrimIcon, type EditrimIconName } from '../components/EditrimIcon';
 import { CreateDesignModal, type CreateDesignSection } from '../components/CreateDesignModal';
 import { BrandKitModal } from '../components/BrandKitModal';
@@ -631,6 +632,7 @@ export default function Home() {
       </aside>
 
       <main className="home-main">
+        <DitherWave backdrop />
         <div className="home-scroll">
           <section className="home-hero">
             <div className="home-topline">

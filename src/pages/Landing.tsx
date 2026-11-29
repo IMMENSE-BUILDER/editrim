@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { GlassBadge, GlassButton, GlassCard, GlassTabs } from '@/components/liquid-glass';
 import { SiteHeader, SiteFooter } from '../components/SiteChrome';
+import { DitherWave } from '../components/DitherWave';
 import { EditrimIcon, type EditrimIconName } from '../components/EditrimIcon';
 import { PagePreview } from '../components/PagePreview';
 import { TemplateCard } from '../components/TemplateCard';
@@ -90,6 +91,7 @@ export default function Landing() {
 
   return (
     <div className="landing">
+      <DitherWave backdrop />
       <SiteHeader />
 
       {/* ---------------- hero ---------------- */}

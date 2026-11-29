@@ -18,3 +18,4 @@
 @import "./liquid-glass.css" layer(editrim);
 @import "./liquid-glass-app.css" layer(editrim);
 @import "./features.css" layer(editrim);
+@import "./dither-wave.css" layer(editrim);
