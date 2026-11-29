@@ -17,7 +17,7 @@ export function ThemeToggle() {
     const onStorage = (event: StorageEvent) => {
       if (event.key !== THEME_KEY) return;
       if (event.newValue === 'light' || event.newValue === 'dark') {
-        applyTheme(event.newValue, { persist: false });
+        applyTheme(event.newValue, { persist: false, animate: false });
       }
     };
     window.addEventListener('storage', onStorage);
@@ -27,7 +27,9 @@ export function ThemeToggle() {
   const dark = theme === 'dark';
   const next = dark ? 'light' : 'dark';
 
-  const handleToggle = () => setTheme(toggleTheme());
+  const handleToggle = () => {
+    toggleTheme();
+  };
 
   return (
     <div

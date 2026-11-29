@@ -21,7 +21,71 @@ html {
   scrollbar-color: var(--scrollbar) transparent;
 }
 
-/* One soft cross-fade when the theme flips; skipped for reduced motion. */
+/* Directional theme transitions (driven via Web Animations API on view-transition pseudos):
+   - Light -> Dark: smooth curtain rising cleanly up from the bottom.
+   - Dark -> Light: curved daylight canopy cascading down from the top. */
+:root[data-theme-transition]::view-transition-old(root),
+:root[data-theme-transition]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+:root[data-theme-transition]::view-transition-old(root) {
+  z-index: 1;
+}
+
+:root[data-theme-transition]::view-transition-new(root) {
+  z-index: 2;
+}
+
+/* Fallback directional veil for browsers without View Transitions API */
+.theme-sweep-fallback {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none;
+}
+
+.theme-sweep-fallback[data-dir='to-dark'] {
+  background: linear-gradient(to top, rgba(12, 11, 16, 0.55), rgba(12, 11, 16, 0.08) 70%, transparent);
+  animation: theme-fallback-up 560ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.theme-sweep-fallback[data-dir='to-light'] {
+  background: radial-gradient(120% 85% at 50% 0%, rgba(242, 239, 231, 0.72), rgba(236, 233, 224, 0.14) 70%, transparent);
+  animation: theme-fallback-down 600ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes theme-fallback-up {
+  0% {
+    transform: translateY(100%);
+    opacity: 0.95;
+  }
+  70% {
+    opacity: 0.75;
+  }
+  100% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+}
+
+@keyframes theme-fallback-down {
+  0% {
+    clip-path: ellipse(110% 0% at 50% -4%);
+    opacity: 0.95;
+  }
+  65% {
+    clip-path: ellipse(155% 120% at 50% 0%);
+    opacity: 0.6;
+  }
+  100% {
+    clip-path: ellipse(165% 145% at 50% 0%);
+    opacity: 0;
+  }
+}
+
+/* One soft cross-fade when the theme flips (fallback); skipped for reduced motion. */
 html.theme-switching *,
 html.theme-switching *::before,
 html.theme-switching *::after {
@@ -32,6 +96,17 @@ html.theme-switching *::after {
     box-shadow 240ms var(--ease),
     fill 240ms var(--ease),
     stroke 240ms var(--ease) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme-transition]::view-transition-old(root),
+  :root[data-theme-transition]::view-transition-new(root) {
+    animation: none !important;
+  }
+
+  .theme-sweep-fallback {
+    display: none !important;
+  }
 }
 
 ::selection {
