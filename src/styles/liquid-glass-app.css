@@ -228,7 +228,14 @@
   padding: 18px 24px;
 }
 
-.promise-item[data-glass-host],
+.promise-item[data-glass-host] {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 28px 28px 30px;
+}
+
 .bento-card[data-glass-host] {
   position: relative;
 }
