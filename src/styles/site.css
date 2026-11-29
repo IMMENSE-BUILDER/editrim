@@ -11,6 +11,7 @@
 }
 
 .landing {
+  display: flow-root;
   overflow-x: clip;
 }
 
