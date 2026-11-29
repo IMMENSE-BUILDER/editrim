@@ -44,6 +44,7 @@ export type ViewPrefs = {
   margins: boolean;
   bleed: boolean;
   guides: boolean;
+  grid?: boolean;
 };
 
 type Props = {
@@ -147,7 +148,7 @@ export function Canvas({
   comments = [],
   drawMode = false,
   drawSettings,
-  viewPrefs = { rulers: false, margins: false, bleed: false, guides: true },
+  viewPrefs = { rulers: false, margins: false, bleed: false, guides: true, grid: true },
   onSetGuides,
   onAddElements,
   onRemoveElement,
@@ -1010,6 +1011,13 @@ export function Canvas({
         >
           <div className="cv-page-clip">
             <PageBackground bg={page.background} />
+            {viewPrefs.grid !== false && (
+              <div
+                className="cv-page-grid"
+                style={{ '--cv-zoom': view.zoom } as React.CSSProperties}
+                aria-hidden="true"
+              />
+            )}
             {page.elements.map(el => {
               if (el.hidden) return null;
               return (

@@ -250,11 +250,11 @@ function EditorWorkspace({ initial }: { initial: Design }) {
   const [viewPrefs, setViewPrefs] = useState<ViewPrefs>(() => {
     try {
       const raw = localStorage.getItem('editrim_view_prefs');
-      if (raw) return { rulers: false, margins: false, bleed: false, guides: true, ...JSON.parse(raw) };
+      if (raw) return { rulers: false, margins: false, bleed: false, guides: true, grid: true, ...JSON.parse(raw) };
     } catch {
       // ignore storage errors
     }
-    return { rulers: false, margins: false, bleed: false, guides: true };
+    return { rulers: false, margins: false, bleed: false, guides: true, grid: true };
   });
 
   useEffect(() => {
@@ -955,6 +955,10 @@ function EditorWorkspace({ initial }: { initial: Design }) {
               <>
                 <div className="view-popover-backdrop" onClick={() => setViewMenuOpen(false)} />
                 <GlassCard blur={8} tint={0.82} className="ed-view-popover rounded-[18px]">
+                  <div className="ed-view-row">
+                    <span>Canvas grid</span>
+                    <Switch size="sm" color="#2440F0" checked={viewPrefs.grid !== false} onChange={grid => setViewPrefs(p => ({ ...p, grid }))} label="" />
+                  </div>
                   <div className="ed-view-row">
                     <span>Rulers <small>Shift+R</small></span>
                     <Switch size="sm" color="#2440F0" checked={viewPrefs.rulers} onChange={rulers => setViewPrefs(p => ({ ...p, rulers }))} label="" />
