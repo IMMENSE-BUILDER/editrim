@@ -121,6 +121,33 @@
   .site-menu-wrap {
     display: flex;
     align-items: center;
+    flex: none;
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .site-header-inner {
+    height: auto !important;
+    min-height: 64px;
+    padding: 10px 14px !important;
+    gap: 8px !important;
+  }
+
+  .site-actions {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 6px !important;
+    min-width: 0;
+  }
+
+  .site-actions > [data-glass-host] {
+    width: 100%;
+    height: 30px !important;
+    padding: 0 11px !important;
+    font-size: 11.5px !important;
+    justify-content: center;
+    white-space: nowrap;
   }
 }
 
