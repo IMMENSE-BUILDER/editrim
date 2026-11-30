@@ -430,7 +430,6 @@
     radial-gradient(ellipse 60% 55% at 92% -5%, rgba(130, 54, 255, 0.32), transparent 62%),
     radial-gradient(ellipse 70% 55% at 40% 110%, rgba(80, 30, 110, 0.22), transparent 65%),
     linear-gradient(135deg, #0a1117 0%, #0a0911 47%, #140c1f 100%);
-  background-attachment: fixed;
 }
 
 .home-main::-webkit-scrollbar {
@@ -2371,4 +2370,42 @@
 .home-project-grid.is-list .home-project-info {
   flex: 1;
   padding: 0;
+}
+
+
+/* Isolate offscreen dashboard template cards so theme switches repaint only the visible viewport */
+.home-library-card {
+  content-visibility: auto;
+  contain-intrinsic-size: 240px 300px;
+}
+
+.home-library-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 22px;
+}
+
+.home-library-more-btn,
+.home-library-all-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--h-text);
+  background: var(--h-soft);
+  border: 1px solid var(--h-line);
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.home-library-more-btn:hover,
+.home-library-all-link:hover {
+  border-color: var(--h-lilac);
 }

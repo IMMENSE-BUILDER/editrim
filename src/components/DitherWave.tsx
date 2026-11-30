@@ -27,7 +27,7 @@ export function DitherWave({
 
   const art = (
     <svg
-      className="dh-wave-art"
+      className="dh-wave-art dh-wave-tide"
       viewBox="0 0 1280 620"
       preserveAspectRatio="xMidYMin slice"
       fill="none"
@@ -70,9 +70,9 @@ export function DitherWave({
       </defs>
       <rect className="dh-wave-top" width="1280" height="200" />
       <g transform="translate(0 100)">
-        <rect className="dh-wave-foam dh-wave-tide dh-wave-tide--slow" width="1280" height="520" mask={`url(#${foamMaskId})`} />
-        <rect className="dh-wave-tide" width="1280" height="520" fill={`url(#${seaId})`} mask={`url(#${seaMaskId})`} />
-        <path className="dh-wave-tide" filter={`url(#${softId})`} fill={`url(#${seaId})`} d={SOLID} />
+        <rect className="dh-wave-foam" width="1280" height="520" mask={`url(#${foamMaskId})`} />
+        <rect width="1280" height="520" fill={`url(#${seaId})`} mask={`url(#${seaMaskId})`} />
+        <path filter={`url(#${softId})`} fill={`url(#${seaId})`} d={SOLID} />
       </g>
     </svg>
   );

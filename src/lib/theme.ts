@@ -17,92 +17,33 @@ export function storedTheme(): Theme | null {
   }
 }
 
-type ViewTransitionLike = {
-  ready: Promise<void>;
-  finished: Promise<void>;
-};
-
-type ViewTransitionDocument = Document & {
-  startViewTransition?: (updateCallback: () => void | Promise<void>) => ViewTransitionLike;
-};
-
 let transitionSeq = 0;
+let activeCurtain: HTMLDivElement | null = null;
+let activeAnim: Animation | null = null;
+let pendingTheme: Theme | null = null;
 
-function runFallbackCurtain(direction: 'to-dark' | 'to-light') {
-  if (typeof document === 'undefined') return;
-  const existing = document.querySelector('.theme-sweep-fallback');
-  existing?.remove();
-
-  const curtain = document.createElement('div');
-  curtain.className = 'theme-sweep-fallback';
-  curtain.dataset.dir = direction;
-  curtain.setAttribute('aria-hidden', 'true');
-  document.body.appendChild(curtain);
-
-  const cleanup = () => curtain.remove();
-  curtain.addEventListener('animationend', cleanup, { once: true });
-  window.setTimeout(cleanup, 760);
-}
-
-function animateThemeViewTransition(direction: 'to-dark' | 'to-light') {
-  const root = document.documentElement;
-  if (typeof root.animate !== 'function') return;
-
-  if (direction === 'to-dark') {
-    root.animate(
-      { filter: ['brightness(1)', 'brightness(0.9)'] },
-      {
-        duration: 620,
-        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-        fill: 'both',
-        pseudoElement: '::view-transition-old(root)',
-      }
-    );
-    root.animate(
-      {
-        clipPath: [
-          'inset(100% 0% 0% 0% round 28px 28px 0px 0px)',
-          'inset(0% 0% 0% 0% round 0px 0px 0px 0px)',
-        ],
-      },
-      {
-        duration: 620,
-        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-        fill: 'both',
-        pseudoElement: '::view-transition-new(root)',
-      }
-    );
-  } else {
-    root.animate(
-      {
-        clipPath: [
-          'ellipse(110% 0% at 50% -4%)',
-          'ellipse(135% 78% at 50% 0%)',
-          'ellipse(160% 135% at 50% 0%)',
-        ],
-        filter: [
-          'brightness(1.06) saturate(1.04)',
-          'brightness(1.02) saturate(1.01)',
-          'brightness(1) saturate(1)',
-        ],
-      },
-      {
-        duration: 680,
-        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-        fill: 'both',
-        pseudoElement: '::view-transition-new(root)',
-      }
-    );
+function cleanupTransition(seq: number) {
+  if (seq !== transitionSeq) return;
+  try {
+    activeAnim?.cancel();
+  } catch {
+    // ignore
   }
+  activeAnim = null;
+  pendingTheme = null;
+  activeCurtain?.remove();
+  activeCurtain = null;
+  delete document.documentElement.dataset.themeTransition;
 }
 
 export function applyTheme(theme: Theme, options: { persist?: boolean; animate?: boolean } = {}) {
   const { persist = true, animate = true } = options;
   const root = document.documentElement;
-  const prev = readTheme();
+  const current = pendingTheme ?? readTheme();
   const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const commit = () => {
+    pendingTheme = null;
     root.dataset.theme = theme;
     root.style.colorScheme = theme;
     const meta = document.querySelector('meta[name="theme-color"]');
@@ -117,49 +58,95 @@ export function applyTheme(theme: Theme, options: { persist?: boolean; animate?:
     window.dispatchEvent(new CustomEvent<Theme>(THEME_EVENT, { detail: theme }));
   };
 
-  if (!animate || reduce || prev === theme) {
-    commit();
+  if (!animate || reduce || current === theme || typeof document === 'undefined') {
+    if (readTheme() !== theme) commit();
     return;
   }
 
   const direction: 'to-dark' | 'to-light' = theme === 'dark' ? 'to-dark' : 'to-light';
-  const doc = document as ViewTransitionDocument;
+  const seq = ++transitionSeq;
+  pendingTheme = theme;
 
-  if (typeof doc.startViewTransition === 'function') {
-    const seq = ++transitionSeq;
-    root.classList.remove('theme-switching');
-    root.dataset.themeTransition = direction;
-    try {
-      const transition = doc.startViewTransition(() => {
-        commit();
-      });
-      transition.ready
-        .then(() => {
-          if (transitionSeq === seq) {
-            animateThemeViewTransition(direction);
-          }
-        })
-        .catch(() => {});
-      transition.finished.catch(() => {}).finally(() => {
-        if (transitionSeq === seq) {
-          delete root.dataset.themeTransition;
-        }
-      });
-    } catch {
-      delete root.dataset.themeTransition;
-      commit();
-    }
+  // Cancel any in-flight curtain cleanly so rapid toggles never stall.
+  try {
+    activeAnim?.cancel();
+  } catch {
+    // ignore
+  }
+  activeAnim = null;
+  activeCurtain?.remove();
+  activeCurtain = null;
+
+  const curtain = document.createElement('div');
+  curtain.className = 'theme-curtain';
+  curtain.dataset.dir = direction;
+  curtain.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(curtain);
+  activeCurtain = curtain;
+  root.dataset.themeTransition = direction;
+
+  if (typeof curtain.animate !== 'function') {
+    commit();
+    cleanupTransition(seq);
     return;
   }
 
-  root.classList.add('theme-switching');
-  window.setTimeout(() => root.classList.remove('theme-switching'), 520);
-  commit();
-  runFallbackCurtain(direction);
+  const fromY = direction === 'to-dark' ? '100%' : '-100%';
+  const exitY = direction === 'to-dark' ? '-100%' : '100%';
+
+  // Phase 1: Pure GPU translate3d sweep-in (0ms capture stall).
+  const enterAnim = curtain.animate(
+    [
+      { transform: `translate3d(0, ${fromY}, 0)` },
+      { transform: 'translate3d(0, 0%, 0)' },
+    ],
+    {
+      duration: 185,
+      easing: 'cubic-bezier(0.32, 0, 0.2, 1)',
+      fill: 'forwards',
+    },
+  );
+  activeAnim = enterAnim;
+
+  enterAnim.finished
+    .then(() => {
+      if (seq !== transitionSeq) return;
+      // Commit theme while 100% covered by the GPU curtain so repaint is invisible.
+      commit();
+      // Let the browser paint one frame of the committed theme behind the curtain.
+      requestAnimationFrame(() => {
+        if (seq !== transitionSeq) return;
+        requestAnimationFrame(() => {
+          if (seq !== transitionSeq) return;
+          const exitAnim = curtain.animate(
+            [
+              { transform: 'translate3d(0, 0%, 0)' },
+              { transform: `translate3d(0, ${exitY}, 0)` },
+            ],
+            {
+              duration: 245,
+              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+              fill: 'forwards',
+            },
+          );
+          activeAnim = exitAnim;
+          exitAnim.finished
+            .catch(() => {})
+            .finally(() => cleanupTransition(seq));
+        });
+      });
+    })
+    .catch(() => {
+      if (seq === transitionSeq) {
+        commit();
+        cleanupTransition(seq);
+      }
+    });
 }
 
 export function toggleTheme(): Theme {
-  const next: Theme = readTheme() === 'dark' ? 'light' : 'dark';
+  const current = pendingTheme ?? readTheme();
+  const next: Theme = current === 'dark' ? 'light' : 'dark';
   applyTheme(next);
   return next;
 }

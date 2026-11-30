@@ -27,12 +27,14 @@
   pointer-events: none;
   z-index: 0;
   opacity: 0.34;
+  contain: layout paint style;
   -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.9) 56%, transparent 100%);
   mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.9) 56%, transparent 100%);
 }
 
 .dh-wave--backdrop .dh-wave-art {
-  height: 100%;
+  top: -22px;
+  height: calc(100% + 22px);
 }
 
 :root[data-theme='dark'] .dh-wave--backdrop {
@@ -72,12 +74,12 @@
 }
 
 @keyframes dh-wave-tide {
-  from { transform: translate3d(0, -6px, 0); }
-  to { transform: translate3d(0, 22px, 0); }
+  from { transform: translate3d(0, 0px, 0); }
+  to { transform: translate3d(0, 18px, 0); }
 }
 
 .dh-wave-tide {
-  animation: dh-wave-tide 7s ease-in-out infinite alternate;
+  animation: dh-wave-tide 8s ease-in-out infinite alternate;
   will-change: transform;
 }
 

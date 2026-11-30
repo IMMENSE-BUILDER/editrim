@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Switch } from '@/components/liquid-glass/controls/Switch';
 import { EditrimIcon } from './EditrimIcon';
 import { THEME_KEY, applyTheme, readTheme, subscribeTheme, toggleTheme, type Theme } from '../lib/theme';
@@ -11,7 +12,17 @@ import { THEME_KEY, applyTheme, readTheme, subscribeTheme, toggleTheme, type The
 export function ThemeToggle() {
   const [theme, setTheme] = useState<Theme>(() => readTheme());
 
-  useEffect(() => subscribeTheme(setTheme), []);
+  useEffect(
+    () =>
+      subscribeTheme(next => {
+        try {
+          flushSync(() => setTheme(next));
+        } catch {
+          setTheme(next);
+        }
+      }),
+    [],
+  );
 
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
@@ -27,6 +38,10 @@ export function ThemeToggle() {
   const dark = theme === 'dark';
   const next = dark ? 'light' : 'dark';
 
+  const handleSwitch = (checked: boolean) => {
+    applyTheme(checked ? 'dark' : 'light');
+  };
+
   const handleToggle = () => {
     toggleTheme();
   };
@@ -39,7 +54,7 @@ export function ThemeToggle() {
       <Switch
         size="sm"
         checked={dark}
-        onChange={handleToggle}
+        onChange={handleSwitch}
         color="#3b82f6"
         theme={theme}
         label=""

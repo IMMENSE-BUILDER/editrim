@@ -20,7 +20,6 @@ import {
 } from 'lucide-react';
 import { BrandMark } from '../components/Brand';
 import { DitherWave } from '../components/DitherWave';
-import { StudioBoardBanner } from '../components/StudioBoardBanner';
 import { EditrimIcon, type EditrimIconName } from '../components/EditrimIcon';
 import { CreateDesignModal, type CreateDesignSection } from '../components/CreateDesignModal';
 import { BrandKitModal } from '../components/BrandKitModal';
@@ -160,6 +159,7 @@ export default function Home() {
   const [notificationsRead, setNotificationsRead] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [libraryCategory, setLibraryCategory] = useState('All');
+  const [libraryVisible, setLibraryVisible] = useState(24);
   const [searchMode, setSearchMode] = useState<'all' | 'templates' | 'designs' | 'ai'>('all');
   const [projectsLayout, setProjectsLayout] = useState<'grid' | 'list'>('grid');
   const briefTemplates = useMemo(() => {
@@ -733,7 +733,6 @@ export default function Home() {
                     );
                   })}
                 </div>
-                <StudioBoardBanner variant="dashboard" />
               </>
             )}
 
@@ -875,7 +874,10 @@ export default function Home() {
                         type="button"
                         aria-pressed={libraryCategory === category}
                         className={`home-library-filter ${libraryCategory === category ? 'is-active' : ''}`}
-                        onClick={() => setLibraryCategory(category)}
+                        onClick={() => {
+                          setLibraryCategory(category);
+                          setLibraryVisible(24);
+                        }}
                       >
                         {category}
                         <span>{libraryCounts[category] ?? 0}</span>
@@ -883,7 +885,7 @@ export default function Home() {
                     ))}
                   </div>
                   <div className="home-library-grid">
-                    {libraryTemplates.map(template => (
+                    {libraryTemplates.slice(0, libraryVisible).map(template => (
                       <TemplateCard
                         key={template.id}
                         template={template}
@@ -894,6 +896,20 @@ export default function Home() {
                       />
                     ))}
                   </div>
+                  {libraryVisible < libraryTemplates.length && (
+                    <div className="home-library-more">
+                      <button
+                        type="button"
+                        className="home-library-more-btn"
+                        onClick={() => setLibraryVisible(v => v + 24)}
+                      >
+                        Show more templates ({libraryTemplates.length - libraryVisible} remaining)
+                      </button>
+                      <Link className="home-library-all-link" to="/templates">
+                        Browse full gallery <EditrimIcon name="arrowUpRight" size={14} />
+                      </Link>
+                    </div>
+                  )}
                 </section>
 
                 <GlassCard blur={6} tint={0.68} className="home-section home-quiet-cta rounded-[22px]">

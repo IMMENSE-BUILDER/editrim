@@ -21,90 +21,46 @@ html {
   scrollbar-color: var(--scrollbar) transparent;
 }
 
-/* Directional theme transitions (driven via Web Animations API on view-transition pseudos):
-   - Light -> Dark: smooth curtain rising cleanly up from the bottom.
-   - Dark -> Light: curved daylight canopy cascading down from the top. */
-:root[data-theme-transition]::view-transition-old(root),
-:root[data-theme-transition]::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
+/* Directional GPU-composited theme curtain (zero capture stall, locked 60/120fps):
+   - Light -> Dark: obsidian dark sheet sweeps smoothly up from the bottom.
+   - Dark -> Light: warm daylight canopy sweeps smoothly down from the top. */
+:root[data-theme-transition] .dh-wave-tide {
+  animation-play-state: paused !important;
 }
 
-:root[data-theme-transition]::view-transition-old(root) {
-  z-index: 1;
-}
-
-:root[data-theme-transition]::view-transition-new(root) {
-  z-index: 2;
-}
-
-/* Fallback directional veil for browsers without View Transitions API */
-.theme-sweep-fallback {
+.theme-curtain {
   position: fixed;
   inset: 0;
-  z-index: 9999;
+  z-index: 99999;
   pointer-events: none;
+  contain: strict;
+  will-change: transform;
+  transform: translate3d(0, 100%, 0);
 }
 
-.theme-sweep-fallback[data-dir='to-dark'] {
-  background: linear-gradient(to top, rgba(12, 11, 16, 0.55), rgba(12, 11, 16, 0.08) 70%, transparent);
-  animation: theme-fallback-up 560ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+.theme-curtain[data-dir='to-dark'] {
+  background: linear-gradient(
+    to bottom,
+    #1b2342 0%,
+    #0e1019 10%,
+    #09090d 100%
+  );
+  border-top: 1px solid rgba(110, 145, 255, 0.32);
 }
 
-.theme-sweep-fallback[data-dir='to-light'] {
-  background: radial-gradient(120% 85% at 50% 0%, rgba(242, 239, 231, 0.72), rgba(236, 233, 224, 0.14) 70%, transparent);
-  animation: theme-fallback-down 600ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-@keyframes theme-fallback-up {
-  0% {
-    transform: translateY(100%);
-    opacity: 0.95;
-  }
-  70% {
-    opacity: 0.75;
-  }
-  100% {
-    transform: translateY(-100%);
-    opacity: 0;
-  }
-}
-
-@keyframes theme-fallback-down {
-  0% {
-    clip-path: ellipse(110% 0% at 50% -4%);
-    opacity: 0.95;
-  }
-  65% {
-    clip-path: ellipse(155% 120% at 50% 0%);
-    opacity: 0.6;
-  }
-  100% {
-    clip-path: ellipse(165% 145% at 50% 0%);
-    opacity: 0;
-  }
-}
-
-/* One soft cross-fade when the theme flips (fallback); skipped for reduced motion. */
-html.theme-switching *,
-html.theme-switching *::before,
-html.theme-switching *::after {
-  transition:
-    background-color 240ms var(--ease),
-    color 240ms var(--ease),
-    border-color 240ms var(--ease),
-    box-shadow 240ms var(--ease),
-    fill 240ms var(--ease),
-    stroke 240ms var(--ease) !important;
+.theme-curtain[data-dir='to-light'] {
+  transform: translate3d(0, -100%, 0);
+  background: linear-gradient(
+    to top,
+    #fffdf7 0%,
+    #f3f0e7 12%,
+    #ece9e0 100%
+  );
+  border-bottom: 1px solid rgba(36, 64, 240, 0.16);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root[data-theme-transition]::view-transition-old(root),
-  :root[data-theme-transition]::view-transition-new(root) {
-    animation: none !important;
-  }
-
-  .theme-sweep-fallback {
+  .theme-curtain {
     display: none !important;
   }
 }
@@ -302,7 +258,6 @@ html.theme-switching *::after {
     radial-gradient(ellipse 60% 50% at 8% -8%, rgba(0, 194, 184, 0.1), transparent 60%),
     radial-gradient(ellipse 55% 45% at 92% -4%, rgba(109, 74, 255, 0.1), transparent 62%),
     var(--paper);
-  background-attachment: fixed;
 }
 
 :root[data-theme='light'] .home-main::-webkit-scrollbar-thumb {
