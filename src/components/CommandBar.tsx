@@ -154,7 +154,7 @@ export function CommandBar({
               setQuery(event.target.value);
               setActive(0);
             }}
-            placeholder="Search actions"
+            placeholder="Search actions or insert blocks (heading, table, chart, timer…)"
             aria-label="Search actions"
             role="combobox"
             aria-expanded="true"

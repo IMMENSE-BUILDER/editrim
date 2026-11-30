@@ -45,6 +45,11 @@ export type ElementLink = {
   pageId?: string;
 };
 
+export type ElementTiming = {
+  start: number;
+  end: number;
+};
+
 export type TextEffect =
   | 'none'
   | 'shadow'
@@ -85,6 +90,7 @@ export type BaseElement = {
   shadow?: Shadow | null;
   animation?: ElementAnimation;
   link?: ElementLink;
+  timing?: ElementTiming;
 };
 
 export type TextElement = BaseElement & {
@@ -313,11 +319,15 @@ export type Page = {
   notes?: string;
   /** How this page enters when presenting. */
   transition?: PageTransition;
+  /** Transition duration in seconds. */
+  transitionDuration?: number;
   /** Page playback duration in seconds for motion & present mode. */
   duration?: number;
+  /** Skip this page in presentation playback when true. */
+  hidden?: boolean;
 };
 
-export type PageTransition = 'none' | 'fade' | 'slide' | 'zoom';
+export type PageTransition = 'none' | 'fade' | 'slide' | 'zoom' | 'wipe';
 
 export type DesignSize = { name: string; width: number; height: number };
 

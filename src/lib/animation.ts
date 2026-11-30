@@ -89,12 +89,30 @@ function applyPreset(
 
 export function animState(el: El, t: number, pageDuration = 5): AnimFrameState {
   const anim = el.animation;
+  const timing = el.timing;
   const out: AnimFrameState = { opacity: 1, dx: 0, dy: 0, scale: 1, rotate: 0, blur: 0, clipX: 1 };
-  if (!anim) return out;
+  if (!anim && !timing) return out;
 
+  const pageDur = Math.max(0.5, pageDuration || 5);
+  const startAt = timing ? Math.max(0, timing.start) : 0;
+  const endAt = timing ? Math.min(pageDur, Math.max(startAt + 0.1, timing.end)) : pageDur;
+
+  if (timing) {
+    if (t < startAt || t > endAt) {
+      return { ...out, opacity: 0 };
+    }
+    if (!anim) {
+      const fade = 0.12;
+      if (t - startAt < fade && startAt > 0) out.opacity = clamp01((t - startAt) / fade);
+      else if (endAt - t < fade && endAt < pageDur) out.opacity = clamp01((endAt - t) / fade);
+      return out;
+    }
+  }
+
+  if (!anim) return out;
   const dur = Math.max(0.1, anim.duration || 0.6);
-  const delay = Math.max(0, anim.delay || 0);
-  const pageDur = Math.max(delay + dur + 0.2, pageDuration || 5);
+  const delay = startAt + Math.max(0, anim.delay || 0);
+  const effectiveEnd = Math.max(delay + dur + 0.1, endAt);
 
   if (anim.enter !== 'none') {
     if (t < delay) {
@@ -113,7 +131,7 @@ export function animState(el: El, t: number, pageDuration = 5): AnimFrameState {
     else if (anim.emphasis === 'float') out.dy += 6 * Math.sin(phase);
   }
 
-  const exitStart = Math.max(delay + dur, pageDur - dur);
+  const exitStart = Math.max(delay + dur, effectiveEnd - dur);
   if (anim.exit !== 'none' && t >= exitStart) {
     const p = clamp01((t - exitStart) / dur);
     const ex = applyPreset(anim.exit, p, el, false);

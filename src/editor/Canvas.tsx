@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { EditrimIcon } from '../components/EditrimIcon';
 
-import type { CanvasComment, El, GridElement, MockupElement, Page, Point, Rect, ShapeKind, TableElement } from '../lib/types';
+import type { CanvasComment, El, GridElement, ImageElement, MockupElement, Page, Point, Rect, ShapeKind, TableElement } from '../lib/types';
 import type { Design } from '../lib/types';
 import { PageBackground, ElementView } from '../components/ElementView';
 import { TableEditor } from './TableEditor';
@@ -12,6 +12,7 @@ import { pointsToStrokePath } from '../lib/rich/drawing';
 import { FONT_CSS_STACK } from '../lib/fonts';
 import { paintToCss } from '../lib/render';
 import { measureTextHeight } from '../lib/render';
+import { animState } from '../lib/animation';
 import { clamp, rotatePoint, rotatedBBox, round, uid, unionRect } from '../lib/utils';
 import '../styles/canvas-craft.css';
 
@@ -78,6 +79,11 @@ type Props = {
   onCommentClick?: (target: { elementId?: string; x: number; y: number }) => void;
   onOpenShortcuts?: () => void;
   onTransformingChange?: (active: boolean) => void;
+  croppingId?: string | null;
+  setCroppingId?: (id: string | null) => void;
+  onCloneForDrag?: (ids: string[]) => El[];
+  previewTime?: number | null;
+  onOpenCommand?: () => void;
 };
 
 type View = { zoom: number; pan: Point };
@@ -169,10 +175,16 @@ export function Canvas({
   onCommentClick,
   onOpenShortcuts,
   onTransformingChange,
+  croppingId = null,
+  setCroppingId,
+  onCloneForDrag,
+  previewTime = null,
+  onOpenCommand,
 }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>({ zoom: 0.5, pan: { x: 0, y: 0 } });
+  const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
   const [space, setSpace] = useState(false);
   const [panning, setPanning] = useState(false);
   const [transforming, setTransformingState] = useState(false);
@@ -353,6 +365,7 @@ export function Canvas({
     // arriving here landed on bare page background.
     e.stopPropagation();
     setEditingId(null);
+    setCroppingId?.(null);
     startMarquee(e);
   };
 
@@ -394,6 +407,19 @@ export function Canvas({
     });
   };
 
+  const setZoomTo = (targetZoom: number) => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const mx = vp.clientWidth / 2;
+    const my = vp.clientHeight / 2;
+    setView(v => {
+      const nz = clamp(targetZoom, 0.04, 4);
+      const px = (mx - v.pan.x) / v.zoom;
+      const py = (my - v.pan.y) / v.zoom;
+      return { zoom: nz, pan: { x: mx - px * nz, y: my - py * nz } };
+    });
+  };
+
   /* ---------- pan / deselect ---------- */
   const startPan = (e: React.PointerEvent) => {
     const start = { x: e.clientX, y: e.clientY };
@@ -425,6 +451,8 @@ export function Canvas({
     }
     if (e.button === 0) {
       setEditingId(null);
+      setCroppingId?.(null);
+      setZoomMenuOpen(false);
       startMarquee(e);
     }
   };
@@ -490,18 +518,18 @@ export function Canvas({
   };
 
   /* ---------- move element(s) ---------- */
-  const startMove = (e: React.PointerEvent, id: string, forcedIds?: string[]) => {
+  const startMove = (e: React.PointerEvent, id: string, forcedIds?: string[], altDuplicate = false) => {
     const target = page.elements.find(el => el.id === id);
     if (!target || target.locked) return;
     const ids = forcedIds ?? (selectedIds.includes(id) ? selectedIds : [id]);
-    const movable = page.elements.filter(el => ids.includes(el.id) && !el.locked);
+    let movable = page.elements.filter(el => ids.includes(el.id) && !el.locked);
     if (!movable.length) return;
     const startClient = { x: e.clientX, y: e.clientY };
     const start = toPage(e.clientX, e.clientY);
-    const originals = new Map(movable.map(el => [el.id, { x: el.x, y: el.y, w: el.w, h: el.h, rotation: el.rotation }]));
-    const rects = movable.map(el => rotatedBBox(el));
-    const startBounds = unionRect(rects);
-    const ignoreIds = movable.map(el => el.id);
+    let originals = new Map(movable.map(el => [el.id, { x: el.x, y: el.y, w: el.w, h: el.h, rotation: el.rotation }]));
+    let rects = movable.map(el => rotatedBBox(el));
+    let startBounds = unionRect(rects);
+    let ignoreIds = movable.map(el => el.id);
     let moved = false;
     setHint(null);
 
@@ -511,7 +539,20 @@ export function Canvas({
         moved = true;
         setTransforming(true);
         setHoveredId(null);
-        pushHistory();
+        if (altDuplicate && onCloneForDrag) {
+          const clones = onCloneForDrag(movable.map(el => el.id));
+          if (clones.length) {
+            movable = clones;
+            originals = new Map(clones.map(el => [el.id, { x: el.x, y: el.y, w: el.w, h: el.h, rotation: el.rotation }]));
+            rects = clones.map(el => rotatedBBox(el));
+            startBounds = unionRect(rects);
+            ignoreIds = clones.map(el => el.id);
+          } else {
+            pushHistory();
+          }
+        } else {
+          pushHistory();
+        }
       }
       const p = toPage(ev.clientX, ev.clientY);
       let dx = p.x - start.x;
@@ -531,7 +572,7 @@ export function Canvas({
         const neighbours = page.elements.filter(el => !ignoreIds.includes(el.id) && !el.hidden).map(el => rotatedBBox(el));
         setGaps(measureGaps(moving, neighbours));
         setHint({
-          text: `${Math.round(moving.x)}, ${Math.round(moving.y)}`,
+          text: `${altDuplicate ? 'Copy · ' : ''}${Math.round(moving.x)}, ${Math.round(moving.y)}`,
           x: moving.x + moving.w / 2,
           y: moving.y,
         });
@@ -561,13 +602,61 @@ export function Canvas({
     window.addEventListener('blur', up);
   };
 
+  /* ---------- inline image crop pan ---------- */
+  const startCropPan = (e: React.PointerEvent, el: ImageElement) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const start = toPage(e.clientX, e.clientY);
+    const startZoom = Math.max(1.15, el.zoom ?? 1);
+    const startOffX = el.offsetX ?? 0;
+    const startOffY = el.offsetY ?? 0;
+    const maxPan = (startZoom - 1) / (2 * startZoom);
+    let moved = false;
+
+    const move = (ev: PointerEvent) => {
+      if (!moved) {
+        moved = true;
+        setTransforming(true);
+        pushHistory();
+      }
+      const p = toPage(ev.clientX, ev.clientY);
+      const dx = (p.x - start.x) / Math.max(1, el.w) / startZoom;
+      const dy = (p.y - start.y) / Math.max(1, el.h) / startZoom;
+      const ox = clamp(startOffX + (el.flipX ? -dx : dx), -maxPan, maxPan);
+      const oy = clamp(startOffY + (el.flipY ? -dy : dy), -maxPan, maxPan);
+      updateElements({
+        [el.id]: {
+          zoom: startZoom,
+          offsetX: round(ox, 1000),
+          offsetY: round(oy, 1000),
+        } as Partial<ImageElement>,
+      }, { transient: true });
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      window.removeEventListener('blur', up);
+      if (moved) setTransforming(false);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    window.addEventListener('blur', up);
+  };
+
   const groupMembers = (el: El) =>
     el.groupId ? page.elements.filter(x => x.groupId === el.groupId && !x.hidden) : [el];
 
   const onElementDown = (e: React.PointerEvent, el: El) => {
-    if (e.button !== 0 || space || e.altKey) return;
+    if (e.button !== 0 || space) return;
     e.stopPropagation();
     if (editingId === el.id) return;
+    if (croppingId === el.id && el.type === 'image') {
+      startCropPan(e, el);
+      return;
+    }
+    if (croppingId && croppingId !== el.id) setCroppingId?.(null);
     setEditingId(null);
     const grouped = groupMembers(el);
     const groupIds = grouped.map(x => x.id);
@@ -583,7 +672,7 @@ export function Canvas({
       finalIds = groupIds;
       setSelectedIds(finalIds);
     }
-    if (!el.locked) startMove(e, el.id, finalIds);
+    if (!el.locked) startMove(e, el.id, finalIds, Boolean(e.altKey));
   };
 
   /* ---------- resize ---------- */
@@ -918,6 +1007,12 @@ export function Canvas({
   };
 
   const editText = (el: El) => {
+    if (el.locked) return;
+    if (el.type === 'image') {
+      setSelectedIds([el.id]);
+      setCroppingId?.(el.id);
+      return;
+    }
     if (el.type === 'table') {
       setSelectedIds([el.id]);
       setEditingId(el.id);
@@ -1275,20 +1370,31 @@ export function Canvas({
             {page.elements.map(el => {
               if (el.hidden) return null;
               const isSelected = selectedIds.includes(el.id);
+              const isCropping = croppingId === el.id && el.type === 'image';
               const isHollow = el.type === 'shape' && el.fill.kind === 'none' && el.shape !== 'line' && !isSelected;
+              const a = previewTime !== null ? animState(el, previewTime, page.duration ?? 5) : null;
+              const renderedEl: El =
+                a?.chars !== undefined && el.type === 'text' ? { ...el, text: el.text.slice(0, a.chars) } : el;
+              const elTransform = a
+                ? `translate(${a.dx}px, ${a.dy}px) rotate(${el.rotation + a.rotate}deg) scale(${a.scale})`
+                : `rotate(${el.rotation}deg)`;
+              const elOpacity = (el.opacity ?? 1) * (a ? a.opacity : 1);
+              const elClipPath = a && a.clipX < 0.999 ? `inset(0 ${((1 - a.clipX) * 100).toFixed(2)}% 0 0)` : undefined;
               return (
                 <div
                   key={el.id}
                   data-element-id={el.id}
-                  className={`cv-el ${isSelected ? 'is-selected' : ''} ${el.locked ? 'is-locked' : ''} ${isHollow ? 'is-hollow' : ''}`}
+                  className={`cv-el ${isSelected ? 'is-selected' : ''} ${el.locked ? 'is-locked' : ''} ${isHollow ? 'is-hollow' : ''} ${isCropping ? 'is-cropping' : ''}`}
                   style={{
                     left: el.x,
                     top: el.y,
                     width: el.w,
                     height: el.h,
-                    transform: `rotate(${el.rotation}deg)`,
-                    opacity: el.opacity,
-                    cursor: el.locked ? 'default' : space ? 'grab' : 'move',
+                    transform: elTransform,
+                    opacity: elOpacity,
+                    clipPath: elClipPath,
+                    filter: a && a.blur > 0.1 ? `blur(${a.blur.toFixed(1)}px)` : undefined,
+                    cursor: isCropping ? 'grab' : el.locked ? 'default' : space ? 'grab' : 'move',
                     pointerEvents: isHollow ? 'none' : undefined,
                   }}
                   onPointerEnter={() => { if (!transforming) setHoveredId(el.id); }}
@@ -1314,13 +1420,25 @@ export function Canvas({
                           onExit={() => setEditingId(null)}
                         />
                       )
-                      : <ElementView el={el} page={page} hitHollow={isHollow} />}
+                      : <ElementView el={renderedEl} page={page} hitHollow={isHollow} />}
+                  {isCropping && <div className="cv-crop-grid" aria-hidden="true" />}
                   {el.locked && isSelected && (
                     <span className="cv-lock-badge"><EditrimIcon name="lock" size={Math.max(8, 10 / view.zoom)} /></span>
                   )}
                 </div>
               );
             })}
+            {page.elements.length === 0 && !drawMode && (
+              <div
+                className="cv-empty-hint"
+                style={{ transform: `translate(-50%, -50%) scale(${hintScale})` }}
+                onPointerDown={e => e.stopPropagation()}
+              >
+                <span>Start from a template, drop an image, or press</span>
+                <button type="button" onClick={() => onOpenCommand?.()}>/</button>
+                <span>to quick-insert</span>
+              </div>
+            )}
           </div>
 
           {drawMode && (
@@ -1556,6 +1674,55 @@ export function Canvas({
             </div>
           )}
 
+          {single && croppingId === single.id && single.type === 'image' && (() => {
+            const img = single as ImageElement;
+            const z = Math.max(1, img.zoom ?? 1);
+            return (
+              <div
+                className="cv-crop-bar"
+                style={{
+                  left: single.x + single.w / 2,
+                  top: single.y + single.h + 14 / view.zoom,
+                  transform: `translate(-50%, 0) scale(${hintScale})`,
+                  transformOrigin: 'top center',
+                }}
+                onPointerDown={e => e.stopPropagation()}
+              >
+                <span className="cv-crop-label">Drag photo to pan</span>
+                <label className="cv-crop-zoom">
+                  <span>Zoom</span>
+                  <input
+                    type="range"
+                    min={100}
+                    max={300}
+                    value={Math.round(z * 100)}
+                    onChange={e => {
+                      const nextZ = Number(e.target.value) / 100;
+                      const maxPan = (nextZ - 1) / (2 * nextZ);
+                      updateElements({
+                        [img.id]: {
+                          zoom: round(nextZ, 100),
+                          offsetX: clamp(img.offsetX ?? 0, -maxPan, maxPan),
+                          offsetY: clamp(img.offsetY ?? 0, -maxPan, maxPan),
+                        } as Partial<ImageElement>,
+                      }, { merge: `crop-${img.id}` });
+                    }}
+                  />
+                  <b>{Math.round(z * 100)}%</b>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => updateElements({ [img.id]: { zoom: 1, offsetX: 0, offsetY: 0 } as Partial<ImageElement> })}
+                >
+                  Reset
+                </button>
+                <button type="button" className="is-done" onClick={() => setCroppingId?.(null)}>
+                  Done
+                </button>
+              </div>
+            );
+          })()}
+
           {hint && (
             <div
               className="cv-hint"
@@ -1622,12 +1789,39 @@ export function Canvas({
         <button type="button" onClick={() => zoomBy(0.9)} aria-label="Zoom out" title="Zoom out">
           <EditrimIcon name="minus" size={15} />
         </button>
-        <button type="button" className="cv-zoom-val" onClick={() => zoomBy(1 / view.zoom)} title="Reset zoom (100%)">
-          {Math.round(view.zoom * 100)}%
-        </button>
+        <input
+          type="range"
+          className="cv-zoom-slider"
+          aria-label="Zoom level"
+          min={10}
+          max={250}
+          value={clamp(Math.round(view.zoom * 100), 10, 250)}
+          onChange={e => setZoomTo(Number(e.target.value) / 100)}
+        />
         <button type="button" onClick={() => zoomBy(1.1)} aria-label="Zoom in" title="Zoom in">
           <EditrimIcon name="plus" size={15} />
         </button>
+        <div className="cv-zoom-menu-wrap">
+          <button
+            type="button"
+            className="cv-zoom-val"
+            onClick={() => setZoomMenuOpen(v => !v)}
+            title="Zoom presets"
+            aria-expanded={zoomMenuOpen}
+          >
+            {Math.round(view.zoom * 100)}%
+          </button>
+          {zoomMenuOpen && (
+            <div className="cv-zoom-menu" role="menu">
+              <button type="button" onClick={() => { fit(); setZoomMenuOpen(false); }}>Fit</button>
+              {[50, 75, 100, 150, 200].map(pct => (
+                <button key={pct} type="button" onClick={() => { setZoomTo(pct / 100); setZoomMenuOpen(false); }}>
+                  {pct}%
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         <span className="cv-ctrl-sep" aria-hidden="true" />
         <button type="button" onClick={fit} aria-label="Fit to screen" title="Fit to screen">
           <EditrimIcon name="fit" size={15} />

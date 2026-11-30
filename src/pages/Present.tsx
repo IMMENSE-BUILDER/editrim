@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { GlassButton, GlassCard } from '@/components/liquid-glass';
 import { EditrimIcon } from '../components/EditrimIcon';
 import { PagePreview } from '../components/PagePreview';
+import { CountdownTimerWidget } from '../components/NotesTimerDrawer';
 import { getDesign } from '../lib/storage';
 import type { Design } from '../lib/types';
 
@@ -22,6 +23,7 @@ export default function Present() {
   const { id } = useParams();
   const [search] = useSearchParams();
   const presenter = search.get('presenter') === '1';
+  const initialAuto = search.get('autoplay') === '1';
   const navigate = useNavigate();
 
   const [design, setDesign] = useState<Design | null>(null);
@@ -29,10 +31,12 @@ export default function Present() {
   const [pageIndex, setPageIndex] = useState(0);
   const [vp, setVp] = useState({ w: window.innerWidth, h: window.innerHeight });
   const [controls, setControls] = useState(true);
-  const [auto, setAuto] = useState(false);
+  const [auto, setAuto] = useState(initialAuto);
+  const [autoSpeed, setAutoSpeed] = useState(5);
   const [black, setBlack] = useState(false);
   const [help, setHelp] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
+  const [timerOpen, setTimerOpen] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [pageTime, setPageTime] = useState(0);
 
@@ -44,7 +48,12 @@ export default function Present() {
   const channelRef = useRef<BroadcastChannel | null>(null);
   const clientId = useRef(`c_${Math.random().toString(36).slice(2, 10)}`).current;
 
-  const pages = design?.pages.length ?? 0;
+  const visiblePages = (() => {
+    const all = design?.pages ?? [];
+    const shown = all.filter(p => !p.hidden);
+    return shown.length > 0 ? shown : all;
+  })();
+  const pages = visiblePages.length;
 
   useEffect(() => {
     if (!id) return;
@@ -179,15 +188,15 @@ export default function Present() {
     };
   }, [id, pages, presenter, clientId]);
 
-  /* Autoplay: 5s per page, loops. */
+  /* Autoplay: configurable speed per page, loops. */
   useEffect(() => {
     if (!auto || pages <= 1) return;
     const timer = window.setInterval(() => {
       const next = indexRef.current + 1 >= pages ? 0 : indexRef.current + 1;
       commit(next);
-    }, 5000);
+    }, autoSpeed * 1000);
     return () => window.clearInterval(timer);
-  }, [auto, pages, commit]);
+  }, [auto, autoSpeed, pages, commit]);
 
   /* Presenter clock. */
   useEffect(() => {
@@ -208,10 +217,10 @@ export default function Present() {
     el.classList.add('is-entering');
   }, [pageIndex]);
 
-  /* Element entrance/emphasis clock for animated slides. */
+  /* Element entrance/emphasis/timing clock for animated slides. */
   useEffect(() => {
-    const p = design?.pages[pageIndex];
-    if (!p || !p.elements.some(el => el.animation && (el.animation.enter !== 'none' || el.animation.emphasis !== 'none' || el.animation.exit !== 'none'))) {
+    const p = visiblePages[pageIndex];
+    if (!p || !p.elements.some(el => el.timing || (el.animation && (el.animation.enter !== 'none' || el.animation.emphasis !== 'none' || el.animation.exit !== 'none')))) {
       setPageTime(0);
       return;
     }
@@ -315,7 +324,7 @@ export default function Present() {
 
   if (!design) return <div className="present-loading">Loading presentation…</div>;
 
-  const total = design.pages.length;
+  const total = visiblePages.length;
   if (total === 0) {
     return (
       <div className="present-missing">
@@ -326,8 +335,8 @@ export default function Present() {
     );
   }
   const index = Math.max(0, Math.min(pageIndex, total - 1));
-  const page = design.pages[index];
-  const nextPage = design.pages[index + 1] ?? null;
+  const page = visiblePages[index];
+  const nextPage = visiblePages[index + 1] ?? null;
   const transition = page.transition ?? 'none';
   const notes = (page.notes ?? '').trim();
   const ratio = design.size.width / design.size.height;
@@ -501,7 +510,7 @@ export default function Present() {
       </GlassButton>
 
       <div className="present-progress" onClick={e => e.stopPropagation()}>
-        {design.pages.map((p, i) => (
+        {visiblePages.map((p, i) => (
           <button
             key={p.id}
             className={i === index ? 'active' : ''}
@@ -540,14 +549,31 @@ export default function Present() {
       <GlassCard blur={8} tint={0.68} className="present-bar rounded-full" onClick={e => e.stopPropagation()}>
         <button
           onClick={() => setAuto(a => !a)}
-          title={auto ? 'Pause autoplay (A)' : 'Autoplay (A)'}
+          title={auto ? `Pause autoplay (${autoSpeed}s) (A)` : 'Autoplay (A)'}
           className={`present-tool ${auto ? 'is-on' : ''}`}
         >
           {auto ? <EditrimIcon name="pause" size={15} /> : <EditrimIcon name="play" size={15} />}
         </button>
+        {auto && (
+          <button
+            className="present-tool"
+            onClick={() => setAutoSpeed(s => (s === 3 ? 5 : s === 5 ? 8 : 3))}
+            title="Cycle autoplay speed"
+            style={{ fontSize: 11, fontWeight: 600, minWidth: 28 }}
+          >
+            {autoSpeed}s
+          </button>
+        )}
         <span className="present-count">{index + 1} / {total}</span>
         <span className="present-title">{design.title}</span>
         <div className="present-tools">
+          <button
+            className={`present-tool ${timerOpen ? 'is-on' : ''}`}
+            onClick={() => setTimerOpen(v => !v)}
+            title="Countdown timer"
+          >
+            <EditrimIcon name="clock" size={15} />
+          </button>
           <button
             className={`present-tool ${notesOpen ? 'is-on' : ''}`}
             onClick={() => setNotesOpen(v => !v)}
@@ -595,6 +621,8 @@ export default function Present() {
       )}
 
       {helpPanel}
+
+      <CountdownTimerWidget open={timerOpen} onClose={() => setTimerOpen(false)} />
 
       {black && (
         <div

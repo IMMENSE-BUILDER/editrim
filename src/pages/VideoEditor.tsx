@@ -1747,6 +1747,23 @@ export default function VideoEditor() {
                           />
                         </Field>
                       </div>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        style={{ width: '100%', marginTop: 6 }}
+                        onClick={() => {
+                          const nextTrans = selectedClip.transitionIn ?? { kind: 'fade' as ClipTransitionKind, duration: 0.5 };
+                          commit(current => ({
+                            ...current,
+                            clips: current.clips.map(clip =>
+                              clip.kind === 'video' ? { ...clip, transitionIn: { ...nextTrans } } : clip,
+                            ),
+                          }));
+                          toast('Transition applied to all video clips');
+                        }}
+                      >
+                        Apply transition to all clips
+                      </button>
                     </>
                   )}
                   {selectedClip.kind === 'image' && (

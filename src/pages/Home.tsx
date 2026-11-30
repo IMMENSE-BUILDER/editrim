@@ -160,6 +160,8 @@ export default function Home() {
   const [notificationsRead, setNotificationsRead] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [libraryCategory, setLibraryCategory] = useState('All');
+  const [searchMode, setSearchMode] = useState<'all' | 'templates' | 'designs' | 'ai'>('all');
+  const [projectsLayout, setProjectsLayout] = useState<'grid' | 'list'>('grid');
   const briefTemplates = useMemo(() => {
     const seen = new Set<string>();
     const picked = TEMPLATES.filter(t => {
@@ -641,20 +643,66 @@ export default function Home() {
             </div>
             <h1 className="home-sr-title">{view === 'projects' ? 'Projects' : 'Home'}</h1>
 
+            <div className="home-search-modes" role="tablist" aria-label="Search mode">
+              {([
+                ['all', 'All', 'search'],
+                ['templates', 'Templates', 'templates'],
+                ['designs', 'Your designs', 'projects'],
+                ['ai', 'AI Studio', 'spark'],
+              ] as const).map(([mode, label, icon]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  role="tab"
+                  aria-selected={searchMode === mode}
+                  className={`home-search-mode ${searchMode === mode ? 'is-active' : ''}`}
+                  onClick={() => {
+                    setSearchMode(mode);
+                    searchRef.current?.focus();
+                  }}
+                >
+                  <EditrimIcon name={icon} size={13} />
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
+
             <div className="home-search-wrap">
-              <EditrimIcon name="search" size={21} />
+              <EditrimIcon name={searchMode === 'ai' ? 'spark' : 'search'} size={21} />
               <input
                 ref={searchRef}
                 value={query}
                 onChange={e => setQuery(e.target.value)}
                 onKeyDown={e => {
-                  if (e.key === 'Enter' && firstSearchResult) openFirstResult();
+                  if (e.key === 'Enter') {
+                    if (searchMode === 'ai') {
+                      navigate('/editor/new#ai');
+                    } else if (firstSearchResult) {
+                      openFirstResult();
+                    }
+                  }
                   if (e.key === 'Escape') setQuery('');
                 }}
-                placeholder="Search anything"
+                placeholder={
+                  searchMode === 'ai'
+                    ? 'Describe a design to create in AI Studio…'
+                    : searchMode === 'templates'
+                      ? 'Search posters, presentations, cards, social…'
+                      : searchMode === 'designs'
+                        ? 'Search your saved designs…'
+                        : 'Search anything'
+                }
                 aria-label="Search designs, templates and actions"
               />
-              {query ? <button className="home-search-clear" onClick={() => setQuery('')} aria-label="Clear search"><EditrimIcon name="close" size={16} /></button> : <span className="home-search-key">/</span>}
+              {searchMode === 'ai' ? (
+                <button type="button" className="home-search-ai-go" onClick={() => navigate('/editor/new#ai')}>
+                  Generate
+                </button>
+              ) : query ? (
+                <button className="home-search-clear" onClick={() => setQuery('')} aria-label="Clear search"><EditrimIcon name="close" size={16} /></button>
+              ) : (
+                <span className="home-search-key">/</span>
+              )}
             </div>
 
             {!hasSearch && view === 'home' && (
@@ -695,7 +743,7 @@ export default function Home() {
                   <span className="home-eyebrow">Search results</span>
                   <span>{searchDesigns.length + searchTemplates.length + searchPresets.length + searchActions.length} found</span>
                 </div>
-                {searchDesigns.length > 0 && (
+                {searchDesigns.length > 0 && (searchMode === 'all' || searchMode === 'designs') && (
                   <div className="home-result-group">
                     <h3>Your designs</h3>
                     {searchDesigns.map(d => (
@@ -707,7 +755,7 @@ export default function Home() {
                     ))}
                   </div>
                 )}
-                {searchPresets.length > 0 && (
+                {searchPresets.length > 0 && searchMode === 'all' && (
                   <div className="home-result-group">
                     <h3>Formats</h3>
                     {searchPresets.map(preset => {
@@ -728,7 +776,7 @@ export default function Home() {
                     })}
                   </div>
                 )}
-                {searchTemplates.length > 0 && (
+                {searchTemplates.length > 0 && (searchMode === 'all' || searchMode === 'templates') && (
                   <div className="home-result-group">
                     <h3>Templates</h3>
                     {searchTemplates.map(t => (
@@ -869,6 +917,10 @@ export default function Home() {
                   <div><h2>Projects</h2></div>
                   <div className="home-project-actions">
                     <span>{formatCount(entries.length, 'design', 'designs')} · {formatCount(pageCount, 'page', 'pages')}</span>
+                    <div className="home-layout-toggle" role="group" aria-label="Projects layout">
+                      <button type="button" className={projectsLayout === 'grid' ? 'is-active' : ''} onClick={() => setProjectsLayout('grid')} title="Grid view">Grid</button>
+                      <button type="button" className={projectsLayout === 'list' ? 'is-active' : ''} onClick={() => setProjectsLayout('list')} title="List view">List</button>
+                    </div>
                     <GlassButton
                       material="tinted"
                       size="sm"
@@ -882,7 +934,7 @@ export default function Home() {
                   </div>
                 </div>
                 {entries.length > 0 ? (
-                  <div className="home-project-grid">
+                  <div className={`home-project-grid ${projectsLayout === 'list' ? 'is-list' : ''}`}>
                     {entries.map(d => {
                       return (
                         <div className="home-project-card" key={d.id}>

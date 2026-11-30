@@ -65,6 +65,16 @@ export function CanvasContextMenu({
   onDuplicatePage,
   onFit,
   onConnect,
+  onShowLayers,
+  onShowTiming,
+  onSetImageAsBg,
+  onDetachBgImage,
+  onTogglePageHidden,
+  onCopyPageStyle,
+  onPastePageStyle,
+  hasPageStyle,
+  onToggleGuides,
+  onEditAsVideo,
 }: {
   menu: CanvasMenuState;
   onClose: () => void;
@@ -87,6 +97,16 @@ export function CanvasContextMenu({
   onDuplicatePage: () => void;
   onFit: () => void;
   onConnect: () => void;
+  onShowLayers?: () => void;
+  onShowTiming?: () => void;
+  onSetImageAsBg?: () => void;
+  onDetachBgImage?: () => void;
+  onTogglePageHidden?: () => void;
+  onCopyPageStyle?: () => void;
+  onPastePageStyle?: () => void;
+  hasPageStyle?: boolean;
+  onToggleGuides?: () => void;
+  onEditAsVideo?: () => void;
 }) {
   const [sub, setSub] = useState<'layer' | 'align' | 'lock' | null>(null);
 
@@ -138,13 +158,23 @@ export function CanvasContextMenu({
           <>
             <Row icon="clipboard" label="Paste" shortcut="Ctrl+V" disabled={!hasClipboard} onClick={act(() => onPaste(menu.pagePoint))} />
             <Row icon="layers" label="Select all" shortcut="Ctrl+A" onClick={act(store.selectAll)} />
+            {onCopyPageStyle && <Row icon="paintbrush" label="Copy page style" onClick={act(onCopyPageStyle)} />}
+            {hasPageStyle && onPastePageStyle && <Row icon="paintbrush" label="Paste page style" onClick={act(onPastePageStyle)} />}
             <div className="cv-menu-sep" />
             <Row icon="page" label="Add page" onClick={act(onAddPage)} />
             <Row icon="duplicate" label="Duplicate page" onClick={act(onDuplicatePage)} />
+            {onTogglePageHidden && (
+              <Row icon={store.page.hidden ? 'eye' : 'eyeOff'} label={store.page.hidden ? 'Show page in present' : 'Hide page'} onClick={act(onTogglePageHidden)} />
+            )}
             <Row icon="component" label="Resize canvas" onClick={act(onResize)} />
             <Row icon="paintBucket" label="Page background" onClick={act(onOpenBackground)} />
+            {store.page.background.kind === 'image' && onDetachBgImage && (
+              <Row icon="image" label="Detach image from background" onClick={act(onDetachBgImage)} />
+            )}
             <Row icon="comment" label="Comment here" onClick={act(onComment)} />
             <div className="cv-menu-sep" />
+            {onToggleGuides && <Row icon="sliders" label="Toggle guides" shortcut="Shift+;" onClick={act(onToggleGuides)} />}
+            {onEditAsVideo && <Row icon="play" label="Show timeline" onClick={act(onEditAsVideo)} />}
             <Row icon="fit" label="Fit canvas" shortcut="Ctrl+Shift+1" onClick={act(onFit)} />
           </>
         ) : (
@@ -174,6 +204,12 @@ export function CanvasContextMenu({
                   <Row icon="chevronUp" label="Bring forward" shortcut="Ctrl+]" onClick={act(() => store.reorder('forward'))} />
                   <Row icon="chevronDown" label="Send backward" shortcut="Ctrl+[" onClick={act(() => store.reorder('backward'))} />
                   <Row icon="layerBack" label="Send to back" shortcut="Ctrl+Alt+[" onClick={act(() => store.reorder('back'))} />
+                  {onShowLayers && (
+                    <>
+                      <div className="cv-menu-sep" />
+                      <Row icon="layers" label="Show layers" shortcut="Alt+1" onClick={act(onShowLayers)} />
+                    </>
+                  )}
                 </div>
               )}
             </div>
@@ -236,6 +272,10 @@ export function CanvasContextMenu({
             <div className="cv-menu-sep" />
 
             <Row icon="paintBucket" label="Apply colors to page" onClick={act(onApplyColors)} />
+            {selected.length === 1 && selected[0].type === 'image' && onSetImageAsBg && (
+              <Row icon="image" label="Replace page background" onClick={act(onSetImageAsBg)} />
+            )}
+            {onShowTiming && <Row icon="clock" label="Show element timing" onClick={act(onShowTiming)} />}
             <Row icon="download" label="Download selection" onClick={act(onDownloadSelection)} />
 
             <div className="cv-menu-sep" />

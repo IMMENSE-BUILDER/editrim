@@ -18,6 +18,9 @@ import { BulkCreateModal } from '../components/BulkCreateModal';
 import { CommandBar } from '../components/CommandBar';
 import { InlineAiBar } from '../components/InlineAiBar';
 import { SelectionToolbar } from '../components/SelectionToolbar';
+import { PageGridView } from '../components/PageGridView';
+import { CountdownTimerWidget, SpeakerNotesDrawer } from '../components/NotesTimerDrawer';
+import { EditorTimeline } from '../components/EditorTimeline';
 import { useToast } from '../components/Toast';
 import { useSurface } from '../hooks/useSurface';
 import { useMediaQuery } from '../hooks/useMediaQuery';
@@ -28,7 +31,7 @@ import { LeftPanel, type DrawSettings, type PanelTab } from '../editor/Panels';
 import { ExportModal, ResizeModal, ShareModal, ShortcutsModal, WebsitePreviewModal } from '../editor/Modals';
 import { CampaignModal } from '../components/CampaignModal';
 import { CanvasContextMenu, type CanvasMenuState } from '../editor/ContextMenu';
-import { createConnector, createShape, createText } from '../editor/factory';
+import { createChart, createConnector, createImage, createQr, createShape, createSticky, createTable, createText } from '../editor/factory';
 import { useEditor } from '../editor/useEditor';
 import { addAsset, createDesign, fromTemplate, getBrand, getDesign, saveDesign } from '../lib/storage';
 import { getTemplate } from '../lib/templates';
@@ -39,7 +42,7 @@ import { applyPaletteToPage, paletteFromElements } from '../lib/colors';
 import { recordAutoSnapshot } from '../lib/versionHistory';
 import { toggleTheme } from '../lib/theme';
 import type { StudioCommand } from '../lib/commands';
-import type { BrandKit, Design, El, Point } from '../lib/types';
+import type { Background, BrandKit, Design, El, ImageElement, Point } from '../lib/types';
 import { clamp, compressImage, rotatedBBox, timeAgo, uid, unionRect } from '../lib/utils';
 
 export default function Editor() {
@@ -248,7 +251,16 @@ function EditorWorkspace({ initial }: { initial: Design }) {
     shapeAssist: true,
   }));
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
+  const [presentMenuOpen, setPresentMenuOpen] = useState(false);
   const [canvasTransforming, setCanvasTransforming] = useState(false);
+  const [croppingId, setCroppingId] = useState<string | null>(null);
+  const [gridOpen, setGridOpen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [timerOpen, setTimerOpen] = useState(false);
+  const [timelineOpen, setTimelineOpen] = useState(false);
+  const [previewTime, setPreviewTime] = useState<number | null>(null);
+  const [inspectorTabOverride, setInspectorTabOverride] = useState<{ tab: 'design' | 'layers'; nonce: number } | null>(null);
+  const [pageStyleClipboard, setPageStyleClipboard] = useState<{ background: Background; palette: string[] } | null>(null);
   const [viewPrefs, setViewPrefs] = useState<ViewPrefs>(() => {
     try {
       const raw = localStorage.getItem('editrim_view_prefs');
@@ -632,11 +644,31 @@ function EditorWorkspace({ initial }: { initial: Design }) {
         store.deleteSelected();
         return;
       }
+      if (e.altKey && !mod && e.key === '1') {
+        e.preventDefault();
+        setInspectorOpen(true);
+        setInspectorTabOverride({ tab: 'layers', nonce: Date.now() });
+        return;
+      }
+      if (mod && e.key === '\\') {
+        e.preventDefault();
+        setPanel(p => (p ? null : 'templates'));
+        return;
+      }
       if (e.key === 'Escape') {
+        if (croppingId) {
+          setCroppingId(null);
+          return;
+        }
+        if (gridOpen) {
+          setGridOpen(false);
+          return;
+        }
         store.setSelectedIds([]);
         store.setEditingId(null);
         setPageMenu(null);
         setContextMenu(null);
+        setPresentMenuOpen(false);
         return;
       }
       if (e.key === 'Enter' && store.selected.length === 1 && store.selected[0].type === 'text') {
@@ -673,10 +705,99 @@ function EditorWorkspace({ initial }: { initial: Design }) {
     }
   }, [store.design, toast]);
 
-  const present = () => {
+  const present = (mode: 'standard' | 'presenter' | 'autoplay' = 'standard') => {
     saveNow();
-    navigate(`/present/${design.id}`);
+    setPresentMenuOpen(false);
+    if (mode === 'presenter') {
+      navigate(`/present/${design.id}?presenter=1`);
+    } else if (mode === 'autoplay') {
+      navigate(`/present/${design.id}?autoplay=1`);
+    } else {
+      navigate(`/present/${design.id}`);
+    }
   };
+
+  const setImageAsBackground = useCallback((img?: ImageElement) => {
+    const target = img ?? (store.selected.length === 1 && store.selected[0].type === 'image' ? (store.selected[0] as ImageElement) : null);
+    if (!target) return;
+    store.updatePage(p => ({
+      ...p,
+      background: { kind: 'image', src: target.src, fit: target.fit ?? 'cover', overlay: target.overlay, overlayOpacity: target.overlayOpacity },
+      elements: p.elements.filter(el => el.id !== target.id),
+    }));
+    store.setSelectedIds([]);
+    setCroppingId(null);
+    toast('Image set as page background');
+  }, [store, toast]);
+
+  const detachBackgroundImage = useCallback(() => {
+    const bg = store.page.background;
+    if (bg.kind !== 'image') return;
+    const el = createImage(bg.src, store.page, design.size);
+    el.x = 0;
+    el.y = 0;
+    el.w = design.size.width;
+    el.h = design.size.height;
+    el.fit = bg.fit ?? 'cover';
+    if (bg.overlay) {
+      el.overlay = bg.overlay;
+      el.overlayOpacity = bg.overlayOpacity ?? 0.4;
+    }
+    store.updatePage(p => ({
+      ...p,
+      background: { kind: 'solid', color: '#FFFFFF' },
+      elements: [el, ...p.elements],
+    }));
+    store.setSelectedIds([el.id]);
+    toast('Background image detached onto canvas');
+  }, [store, design.size, toast]);
+
+  const copyPageStyle = useCallback(() => {
+    void paletteFromElements(store.page.elements).then(palette => {
+      setPageStyleClipboard({ background: structuredClone(store.page.background), palette });
+      toast('Copied page style');
+    });
+  }, [store.page, toast]);
+
+  const pastePageStyle = useCallback(() => {
+    if (!pageStyleClipboard) return;
+    store.updatePage(p => ({
+      ...applyPaletteToPage(p, pageStyleClipboard.palette),
+      background: structuredClone(pageStyleClipboard.background),
+    }));
+    toast('Applied page style');
+  }, [pageStyleClipboard, store, toast]);
+
+  const copyAndResize = useCallback((w: number, h: number, name = 'Custom size') => {
+    saveNow();
+    const s = Math.min(w / design.size.width, h / design.size.height);
+    const ox = (w - design.size.width * s) / 2;
+    const oy = (h - design.size.height * s) / 2;
+    const copy: Design = {
+      ...structuredClone(design),
+      id: uid('d'),
+      title: `${design.title} (${name})`,
+      size: { name, width: w, height: h },
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      pages: design.pages.map(p => ({
+        ...p,
+        id: uid('p'),
+        elements: p.elements.map(el => ({
+          ...el,
+          id: uid(el.type),
+          x: Math.round(el.x * s + ox),
+          y: Math.round(el.y * s + oy),
+          w: Math.max(2, Math.round(el.w * s)),
+          h: Math.max(2, Math.round(el.h * s)),
+          ...(el.type === 'text' ? { fontSize: Math.max(6, Math.round(el.fontSize * s)) } : {}),
+        })) as El[],
+      })),
+    };
+    saveDesign(copy);
+    toast(`Created resized copy (${w}×${h})`);
+    navigate(`/editor/${copy.id}`);
+  }, [design, navigate, saveNow, toast]);
 
   const openShare = () => {
     saveNow();
@@ -716,8 +837,17 @@ function EditorWorkspace({ initial }: { initial: Design }) {
       hint: 'Text',
       group: 'Insert',
       icon: 'text',
-      keywords: ['title', 'type', 'text'],
+      keywords: ['title', 'type', 'text', 'h1'],
       run: () => store.addElements([createText('heading', store.page, design.size, brand)]),
+    },
+    {
+      id: 'add-subheading',
+      label: 'Add a subheading',
+      hint: 'Text',
+      group: 'Insert',
+      icon: 'text',
+      keywords: ['subtitle', 'h2'],
+      run: () => store.addElements([createText('subheading', store.page, design.size, brand)]),
     },
     {
       id: 'add-body',
@@ -729,6 +859,35 @@ function EditorWorkspace({ initial }: { initial: Design }) {
       run: () => store.addElements([createText('body', store.page, design.size, brand)]),
     },
     {
+      id: 'add-checklist',
+      label: 'Add a checklist',
+      hint: 'Doc block',
+      group: 'Insert',
+      icon: 'check',
+      keywords: ['list', 'todo', 'bullets', 'tasks'],
+      run: () => {
+        const el = createText('body', store.page, design.size, brand);
+        el.name = 'Checklist';
+        el.text = '• First key item\n• Second key item\n• Third key item';
+        store.addElements([el]);
+      },
+    },
+    {
+      id: 'add-divider',
+      label: 'Add a divider line',
+      hint: 'Shape',
+      group: 'Insert',
+      icon: 'elements',
+      keywords: ['line', 'rule', 'separator'],
+      run: () => {
+        const line = createShape('line', store.page, design.size, brand);
+        line.w = Math.round(design.size.width * 0.65);
+        line.x = Math.round((design.size.width - line.w) / 2);
+        line.strokeWidth = 2;
+        store.addElements([line]);
+      },
+    },
+    {
       id: 'add-shape',
       label: 'Add a rectangle',
       hint: 'Shape',
@@ -738,6 +897,60 @@ function EditorWorkspace({ initial }: { initial: Design }) {
       run: () => store.addElements([createShape('rect', store.page, design.size, brand)]),
     },
     {
+      id: 'add-table',
+      label: 'Add a table',
+      hint: 'Data',
+      group: 'Insert',
+      icon: 'table',
+      keywords: ['grid', 'rows', 'columns', 'sheet'],
+      run: () => store.addElements([createTable(3, 3, store.page, design.size, brand)]),
+    },
+    {
+      id: 'add-chart',
+      label: 'Add a column chart',
+      hint: 'Data',
+      group: 'Insert',
+      icon: 'chart',
+      keywords: ['graph', 'bar', 'pie', 'metrics'],
+      run: () => store.addElements([createChart('column', store.page, design.size, brand)]),
+    },
+    {
+      id: 'add-qr',
+      label: 'Add a QR code',
+      hint: 'Utility',
+      group: 'Insert',
+      icon: 'qr',
+      keywords: ['scan', 'link', 'url'],
+      run: () => store.addElements([createQr('https://editrim.vercel.app', store.page, design.size, brand)]),
+    },
+    {
+      id: 'add-sticky',
+      label: 'Add a sticky note',
+      hint: 'Board',
+      group: 'Insert',
+      icon: 'board',
+      keywords: ['note', 'postit', 'whiteboard'],
+      run: () => store.addElements([createSticky('#FEF08A', store.page, design.size)]),
+    },
+    {
+      id: 'add-page-num',
+      label: 'Add page number',
+      hint: 'Dynamic text',
+      group: 'Insert',
+      icon: 'text',
+      keywords: ['slide number', 'counter'],
+      run: () => {
+        const el = createText('caption', store.page, design.size, brand);
+        el.name = 'Page number';
+        el.text = `${String(store.pageIndex + 1).padStart(2, '0')} / ${String(design.pages.length).padStart(2, '0')}`;
+        el.align = 'right';
+        el.w = Math.round(design.size.width * 0.14);
+        el.x = Math.round(design.size.width - el.w - 48);
+        el.y = Math.round(design.size.height - el.h - 36);
+        store.addElements([el]);
+      },
+    },
+    {
       id: 'add-page',
       label: 'Add a page',
       hint: 'Page',
@@ -745,6 +958,54 @@ function EditorWorkspace({ initial }: { initial: Design }) {
       icon: 'plus',
       keywords: ['new', 'slide'],
       run: () => store.addPage(),
+    },
+    {
+      id: 'toggle-grid',
+      label: 'Open grid view',
+      hint: 'Slides overview',
+      group: 'View',
+      icon: 'templates',
+      keywords: ['slides', 'pages', 'overview', 'reorder'],
+      run: () => setGridOpen(v => !v),
+    },
+    {
+      id: 'toggle-timeline',
+      label: 'Toggle element timeline',
+      hint: 'Timing & transitions',
+      group: 'View',
+      icon: 'play',
+      keywords: ['video', 'motion', 'timing', 'scenes'],
+      run: () => setTimelineOpen(v => !v),
+    },
+    {
+      id: 'toggle-notes',
+      label: 'Toggle speaker notes',
+      hint: 'Presentation',
+      group: 'View',
+      icon: 'comment',
+      keywords: ['presenter', 'script', 'talking points'],
+      run: () => setNotesOpen(v => !v),
+    },
+    {
+      id: 'toggle-timer',
+      label: 'Toggle countdown timer',
+      hint: '05:00 widget',
+      group: 'View',
+      icon: 'clock',
+      keywords: ['stopwatch', 'clock', 'present'],
+      run: () => setTimerOpen(v => !v),
+    },
+    {
+      id: 'show-layers',
+      label: 'Show layers panel',
+      hint: 'Alt+1',
+      group: 'View',
+      icon: 'layers',
+      keywords: ['stack', 'order', 'z-index'],
+      run: () => {
+        setInspectorOpen(true);
+        setInspectorTabOverride({ tab: 'layers', nonce: Date.now() });
+      },
     },
     {
       id: 'resize',
@@ -1021,9 +1282,38 @@ function EditorWorkspace({ initial }: { initial: Design }) {
               <span>Preview site</span>
             </GlassButton>
           )}
-          <GlassButton material="clear" size="sm" className="ed-btn-present" onClick={present} icon={<EditrimIcon name="play" size={14} />} iconPosition="start">
-            <span>Present</span>
-          </GlassButton>
+          <div className="ed-present-wrap">
+            <GlassButton
+              material="clear"
+              size="sm"
+              className="ed-btn-present"
+              onClick={() => setPresentMenuOpen(v => !v)}
+              icon={<EditrimIcon name="play" size={14} />}
+              iconPosition="start"
+              aria-expanded={presentMenuOpen}
+            >
+              <span>Present</span>
+            </GlassButton>
+            {presentMenuOpen && (
+              <>
+                <div className="view-popover-backdrop" onClick={() => setPresentMenuOpen(false)} />
+                <GlassCard blur={8} tint={0.84} className="ed-present-popover rounded-[18px]">
+                  <button type="button" onClick={() => present('standard')}>
+                    <EditrimIcon name="play" size={14} />
+                    <div><strong>Full screen</strong><small>Present at your own pace</small></div>
+                  </button>
+                  <button type="button" onClick={() => present('presenter')}>
+                    <EditrimIcon name="present" size={14} />
+                    <div><strong>Presenter view</strong><small>Notes, next slide &amp; live timer</small></div>
+                  </button>
+                  <button type="button" onClick={() => present('autoplay')}>
+                    <EditrimIcon name="clock" size={14} />
+                    <div><strong>Autoplay</strong><small>Advance slides automatically</small></div>
+                  </button>
+                </GlassCard>
+              </>
+            )}
+          </div>
           <GlassButton material="clear" size="sm" className="ed-btn-share" onClick={openShare} icon={<EditrimIcon name="share" size={14} />} iconPosition="start">
             <span>Share</span>
           </GlassButton>
@@ -1126,15 +1416,34 @@ function EditorWorkspace({ initial }: { initial: Design }) {
             onCommentClick={openCommentThread}
             onOpenShortcuts={() => setShortcutsOpen(true)}
             onTransformingChange={setCanvasTransforming}
+            croppingId={croppingId}
+            setCroppingId={setCroppingId}
+            onCloneForDrag={store.cloneForDrag}
+            previewTime={previewTime}
+            onOpenCommand={() => setCommandOpen(true)}
           />
+          <SpeakerNotesDrawer open={notesOpen} onClose={() => setNotesOpen(false)} store={store} />
+          <CountdownTimerWidget open={timerOpen} onClose={() => setTimerOpen(false)} />
+          <PageGridView open={gridOpen} onClose={() => setGridOpen(false)} store={store} />
+          {timelineOpen ? (
+            <EditorTimeline
+              store={store}
+              previewTime={previewTime}
+              setPreviewTime={setPreviewTime}
+              onClose={() => setTimelineOpen(false)}
+              onOpenGrid={() => setGridOpen(true)}
+              onToggleNotes={() => setNotesOpen(v => !v)}
+              onToggleTimer={() => setTimerOpen(v => !v)}
+            />
+          ) : (
           <div className="page-strip" onPointerDown={e => e.stopPropagation()}>
             <div className="page-strip-scroll">
               {design.pages.map((p, i) => (
-                <div className={`page-item ${i === store.activePage ? 'active' : ''}`} key={p.id}>
+                <div className={`page-item ${i === store.activePage ? 'active' : ''} ${p.hidden ? 'is-hidden-page' : ''}`} key={p.id}>
                   <button
                     className="page-thumb"
                     onClick={() => store.setActivePage(i)}
-                    title={p.name}
+                    title={p.hidden ? `${p.name} (hidden in present)` : p.name}
                     style={{ width: Math.max(30, Math.round(58 * (design.size.width / design.size.height))) }}
                   >
                     <PagePreview page={p} size={design.size} />
@@ -1143,7 +1452,7 @@ function EditorWorkspace({ initial }: { initial: Design }) {
                   <button className="page-menu-btn" onClick={e => {
                     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
                     if (pageMenu?.index === i) setPageMenu(null);
-                    else setPageMenu({ index: i, x: Math.max(8, Math.min(window.innerWidth - 166, rect.left + 9 - 79)), top: Math.max(64, rect.top - 214) });
+                    else setPageMenu({ index: i, x: Math.max(8, Math.min(window.innerWidth - 166, rect.left + 9 - 79)), top: Math.max(64, rect.top - 234) });
                   }} aria-label={`Page ${i + 1} options`}>
                     <span /><span /><span />
                   </button>
@@ -1152,6 +1461,7 @@ function EditorWorkspace({ initial }: { initial: Design }) {
                       <div className="page-menu-backdrop" onClick={() => setPageMenu(null)} />
                       <GlassCard blur={8} tint={0.8} className="page-menu rounded-[18px]" style={{ left: pageMenu.x, top: pageMenu.top }}>
                         <button onClick={() => { store.duplicatePage(i); setPageMenu(null); }}><EditrimIcon name="duplicate" size={13} /> Duplicate</button>
+                        <button onClick={() => { store.togglePageHidden(i); setPageMenu(null); }}><EditrimIcon name={p.hidden ? 'eye' : 'eyeOff'} size={13} /> {p.hidden ? 'Show page' : 'Hide page'}</button>
                         <button onClick={() => { store.movePage(i, i - 1); setPageMenu(null); }} disabled={i === 0}><EditrimIcon name="chevronLeft" size={13} /> Move left</button>
                         <button onClick={() => { store.movePage(i, i + 1); setPageMenu(null); }} disabled={i === design.pages.length - 1}><EditrimIcon name="chevronRight" size={13} /> Move right</button>
                         <button className="danger" onClick={() => { store.deletePage(i); setPageMenu(null); }} disabled={design.pages.length <= 1}><EditrimIcon name="trash" size={13} /> Delete page</button>
@@ -1170,11 +1480,26 @@ function EditorWorkspace({ initial }: { initial: Design }) {
                 </GlassButtonGroupItem>
               </GlassButtonGroup>
             </div>
+            <div className="page-strip-tools">
+              <button type="button" className={`page-tool-btn ${notesOpen ? 'is-on' : ''}`} onClick={() => setNotesOpen(v => !v)} title="Speaker notes">
+                <EditrimIcon name="comment" size={13} /><span>Notes</span>
+              </button>
+              <button type="button" className={`page-tool-btn ${timerOpen ? 'is-on' : ''}`} onClick={() => setTimerOpen(v => !v)} title="Presentation timer">
+                <EditrimIcon name="clock" size={13} /><span>Timer</span>
+              </button>
+              <button type="button" className="page-tool-btn" onClick={() => setTimelineOpen(true)} title="Show multi-track element timeline">
+                <EditrimIcon name="play" size={13} /><span>Timeline</span>
+              </button>
+              <button type="button" className="page-tool-btn" onClick={() => setGridOpen(true)} title="Grid view">
+                <EditrimIcon name="templates" size={13} /><span>Grid</span>
+              </button>
+            </div>
             <div className="page-strip-info">
               <span>Page {store.activePage + 1} of {design.pages.length}</span>
               <span>{timeAgo(design.createdAt).startsWith('just') ? 'Created today' : `Created ${timeAgo(design.createdAt)}`}</span>
             </div>
           </div>
+          )}
         </main>
 
         <div
@@ -1190,7 +1515,10 @@ function EditorWorkspace({ initial }: { initial: Design }) {
         <Inspector
           store={store}
           brand={brand}
+          tabOverride={inspectorTabOverride}
           onEditText={() => selectedText && store.setEditingId(selectedText.id)}
+          onCropImage={id => setCroppingId(id)}
+          onSetImageAsBg={img => setImageAsBackground(img)}
           onOpenBackground={() => setPanel('background')}
           onOpenResize={() => setResizeOpen(true)}
           onOpenBrand={() => setBrandOpen(true)}
@@ -1205,7 +1533,8 @@ function EditorWorkspace({ initial }: { initial: Design }) {
         open={resizeOpen}
         onClose={() => setResizeOpen(false)}
         design={design}
-        onResize={(w, h) => { store.resizeDesign(w, h); setPanel(null); toast('Canvas resized — content scaled to fit'); }}
+        onResize={(w, h, name) => { store.resizeDesign(w, h, name); setPanel(null); toast('Canvas resized — content scaled to fit'); }}
+        onCopyAndResize={(w, h, name) => copyAndResize(w, h, name)}
         onOpenCampaign={() => { setResizeOpen(false); setCampaignOpen(true); }}
       />
       <CampaignModal
@@ -1245,7 +1574,11 @@ function EditorWorkspace({ initial }: { initial: Design }) {
       <SelectionToolbar
         store={store}
         transforming={canvasTransforming}
+        croppingId={croppingId}
         onEditText={() => selectedText && store.setEditingId(selectedText.id)}
+        onCropImage={id => setCroppingId(id)}
+        onSetImageAsBg={img => setImageAsBackground(img)}
+        onShowTiming={() => setTimelineOpen(true)}
       />
       {selectedText && !store.editingId && !canvasTransforming && (
         <InlineAiBar text={selectedText} brandVoice={brand.voice} onApply={applyInlineAi} />
@@ -1280,6 +1613,22 @@ function EditorWorkspace({ initial }: { initial: Design }) {
               store.addElements([createConnector(store.selected[0], store.selected[1], 'elbow', brand)]);
             }
           }}
+          onShowLayers={() => {
+            setInspectorOpen(true);
+            setInspectorTabOverride({ tab: 'layers', nonce: Date.now() });
+          }}
+          onShowTiming={() => setTimelineOpen(true)}
+          onSetImageAsBg={() => setImageAsBackground()}
+          onDetachBgImage={detachBackgroundImage}
+          onTogglePageHidden={() => {
+            store.togglePageHidden();
+            toast(store.page.hidden ? 'Page shown in present' : 'Page hidden from present');
+          }}
+          onCopyPageStyle={copyPageStyle}
+          onPastePageStyle={pastePageStyle}
+          hasPageStyle={Boolean(pageStyleClipboard)}
+          onToggleGuides={() => setViewPrefs(p => ({ ...p, guides: !p.guides }))}
+          onEditAsVideo={() => setTimelineOpen(true)}
         />
       )}
 

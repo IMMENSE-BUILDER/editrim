@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { GlassButton, GlassTabs } from '@/components/liquid-glass';
 import {
   AlignCenter, AlignHorizontalJustifyCenter, AlignHorizontalJustifyEnd, AlignHorizontalJustifyStart,
@@ -33,12 +33,26 @@ import { EditrimIcon } from '../components/EditrimIcon';
 type Props = {
   store: EditorStore;
   brand: BrandKit;
+  tabOverride?: { tab: 'design' | 'layers'; nonce: number } | null;
   onEditText: () => void;
+  onCropImage?: (id: string) => void;
+  onSetImageAsBg?: (img: ImageElement) => void;
   onOpenBackground: () => void;
   onOpenResize: () => void;
   onOpenBrand: () => void;
   onClose?: () => void;
 };
+
+const IMAGE_FILTER_PRESETS: { id: string; label: string; filters: ImageElement['filters']; overlay?: string; overlayOpacity?: number }[] = [
+  { id: 'none', label: 'Original', filters: { brightness: 100, contrast: 100, saturate: 100, blur: 0, grayscale: 0, sepia: 0, hue: 0 }, overlayOpacity: 0 },
+  { id: 'soft', label: 'Soft', filters: { brightness: 106, contrast: 92, saturate: 88, blur: 0, grayscale: 0, sepia: 10, hue: 0 }, overlayOpacity: 0 },
+  { id: 'vintage', label: 'Vintage', filters: { brightness: 102, contrast: 108, saturate: 76, blur: 0, grayscale: 0, sepia: 38, hue: -6 }, overlayOpacity: 0 },
+  { id: 'mono', label: 'Mono', filters: { brightness: 102, contrast: 118, saturate: 0, blur: 0, grayscale: 100, sepia: 0, hue: 0 }, overlayOpacity: 0 },
+  { id: 'pop', label: 'Color Pop', filters: { brightness: 104, contrast: 116, saturate: 145, blur: 0, grayscale: 0, sepia: 0, hue: 0 }, overlayOpacity: 0 },
+  { id: 'warm', label: 'Warm', filters: { brightness: 105, contrast: 105, saturate: 118, blur: 0, grayscale: 0, sepia: 22, hue: -8 }, overlayOpacity: 0 },
+  { id: 'drama', label: 'Dramatic', filters: { brightness: 94, contrast: 132, saturate: 92, blur: 0, grayscale: 18, sepia: 0, hue: 0 }, overlayOpacity: 0 },
+  { id: 'duotone', label: 'Duotone', filters: { brightness: 104, contrast: 122, saturate: 0, blur: 0, grayscale: 100, sepia: 0, hue: 0 }, overlay: '#2440F0', overlayOpacity: 0.42 },
+];
 
 const typeIcon = (el: El) => {
   if (el.type === 'text') return <EditrimIcon name="text" size={14} />;
@@ -54,10 +68,14 @@ const typeIcon = (el: El) => {
   return <EditrimIcon name="elements" size={14} />;
 };
 
-export function Inspector({ store, brand, onEditText, onOpenBackground, onOpenResize, onOpenBrand, onClose }: Props) {
+export function Inspector({ store, brand, tabOverride, onEditText, onCropImage, onSetImageAsBg, onOpenBackground, onOpenResize, onOpenBrand, onClose }: Props) {
   const [tab, setTab] = useState<'design' | 'layers'>('design');
   const [alignTarget, setAlignTarget] = useState<'page' | 'selection'>('page');
   const [lockRatio, setLockRatio] = useState(false);
+
+  useEffect(() => {
+    if (tabOverride) setTab(tabOverride.tab);
+  }, [tabOverride]);
   const [csvDraft, setCsvDraft] = useState('');
   const [gridCellIndex, setGridCellIndex] = useState<number | null>(null);
   const [magicBusy, setMagicBusy] = useState<string | null>(null);
@@ -218,6 +236,7 @@ export function Inspector({ store, brand, onEditText, onOpenBackground, onOpenRe
                 <option value="fade">Fade</option>
                 <option value="slide">Slide</option>
                 <option value="zoom">Zoom</option>
+                <option value="wipe">Wipe</option>
               </select>
             </label>
             <div className="insp-size-row">
@@ -593,16 +612,44 @@ export function Inspector({ store, brand, onEditText, onOpenBackground, onOpenRe
 
           {image && (
             <InspectorSection title="Image">
-              <div className="insp-row" style={{ marginBottom: 8 }}>
+              <div className="insp-row" style={{ marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
                 <button className="btn btn-secondary btn-sm" onClick={() => replaceImageRef.current?.click()}>
                   <EditrimIcon name="upload" size={13} /> Replace
                 </button>
+                {onCropImage && (
+                  <button className="btn btn-secondary btn-sm" onClick={() => onCropImage(image.id)}>
+                    <EditrimIcon name="fit" size={13} /> Crop
+                  </button>
+                )}
+                {onSetImageAsBg && (
+                  <button className="btn btn-secondary btn-sm" onClick={() => onSetImageAsBg(image)}>
+                    Set as BG
+                  </button>
+                )}
                 <button
                   className="btn btn-secondary btn-sm"
                   onClick={() => patch({ filters: { ...image.filters, brightness: 108, contrast: 108, saturate: 112 } } as Partial<ImageElement>)}
                 >
                   Auto enhance
                 </button>
+              </div>
+              <div className="insp-subhead">Filter presets</div>
+              <div className="insp-effect-grid" style={{ marginBottom: 10 }}>
+                {IMAGE_FILTER_PRESETS.map(preset => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() =>
+                      patch({
+                        filters: { ...preset.filters },
+                        ...(preset.overlay !== undefined ? { overlay: preset.overlay } : {}),
+                        ...(preset.overlayOpacity !== undefined ? { overlayOpacity: preset.overlayOpacity } : {}),
+                      } as Partial<ImageElement>)
+                    }
+                  >
+                    {preset.label}
+                  </button>
+                ))}
               </div>
               <input
                 ref={replaceImageRef}

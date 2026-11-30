@@ -612,6 +612,43 @@ export function useEditor(initial: Design) {
     [apply],
   );
 
+  const cloneForDrag = useCallback((ids: string[]): El[] => {
+    const currentPage = designRef.current.pages[safePageIndex] ?? designRef.current.pages[0];
+    if (!currentPage) return [];
+    const targets = currentPage.elements.filter(el => ids.includes(el.id) && !el.locked);
+    if (!targets.length) return [];
+    const groupIds = new Map<string, string>();
+    targets.forEach(el => {
+      if (el.groupId && !groupIds.has(el.groupId)) groupIds.set(el.groupId, uid('g'));
+    });
+    const copies = targets.map(el => ({
+      ...structuredClone(el),
+      id: uid(el.type),
+      ...(el.groupId ? { groupId: groupIds.get(el.groupId) } : {}),
+    })) as El[];
+    updatePage(p => ({ ...p, elements: [...p.elements, ...copies] }));
+    setSelectedIds(copies.map(e => e.id));
+    return copies;
+  }, [safePageIndex, updatePage]);
+
+  const togglePageHidden = useCallback((index = safePageIndex) => {
+    apply(d => ({
+      ...d,
+      pages: d.pages.map((p, i) => (i === index ? { ...p, hidden: !p.hidden } : p)),
+    }));
+  }, [apply, safePageIndex]);
+
+  const applyTransitionToAll = useCallback((transition: Page['transition'], transitionDuration?: number) => {
+    apply(d => ({
+      ...d,
+      pages: d.pages.map(p => ({
+        ...p,
+        transition,
+        ...(transitionDuration !== undefined ? { transitionDuration } : {}),
+      })),
+    }));
+  }, [apply]);
+
   /** Append generated pages (bulk create) as one undo step. */
   const addPages = useCallback(
     (pages: Page[]) => {
@@ -642,6 +679,7 @@ export function useEditor(initial: Design) {
     addElements,
     deleteSelected,
     duplicateSelected,
+    cloneForDrag,
     nudge,
     align,
     centerOnPage,
@@ -664,6 +702,8 @@ export function useEditor(initial: Design) {
     duplicatePage,
     deletePage,
     movePage,
+    togglePageHidden,
+    applyTransitionToAll,
     resizeDesign,
     setBackground,
     setPageName,

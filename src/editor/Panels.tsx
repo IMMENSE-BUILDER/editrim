@@ -25,6 +25,7 @@ import { AiPanel } from './AiPanel';
 import { EditrimIcon } from '../components/EditrimIcon';
 import { useResolvedSrc } from '../hooks/useResolvedSrc';
 import { applyBrandToDesign, auditBrand, type BrandIssue } from '../lib/brandApply';
+import { applyPaletteToPage } from '../lib/colors';
 
 import { ANIM_PRESETS, DEFAULT_ANIM, magicAnimate, type MagicAnimateStyle } from '../lib/animation';
 import { Modal } from '../components/Modal';
@@ -191,6 +192,41 @@ export function LeftPanel({
                 <b>{layout.name}</b>
               </button>
             ))}
+          </div>
+
+          <div className="lp-section-title">Apply style only <span>Keep content</span></div>
+          <div className="style-preset-grid">
+            {PALETTES.slice(0, 6).map((pal, pi) => {
+              const pair = FONT_PAIRS[pi % FONT_PAIRS.length];
+              return (
+                <button
+                  key={pal.name}
+                  type="button"
+                  className="style-preset-card"
+                  onClick={() => {
+                    store.updatePage(p => {
+                      const colored = applyPaletteToPage(p, pal.colors);
+                      const maxFs = colored.elements.reduce((m, e) => (e.type === 'text' ? Math.max(m, e.fontSize) : m), 0);
+                      return {
+                        ...colored,
+                        elements: colored.elements.map(el =>
+                          el.type === 'text'
+                            ? { ...el, fontFamily: el.fontSize >= maxFs * 0.65 ? pair.heading : pair.body }
+                            : el,
+                        ),
+                      };
+                    });
+                    toast(`Applied ${pal.name} style`);
+                  }}
+                >
+                  <div className="style-preset-swatches">
+                    {pal.colors.slice(0, 4).map(c => <i key={c} style={{ background: c }} />)}
+                  </div>
+                  <strong style={{ fontFamily: `"${pair.heading}", sans-serif` }}>{pal.name}</strong>
+                  <small>{pair.heading} + {pair.body}</small>
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -758,6 +794,25 @@ export function LeftPanel({
             <button className="text-preset" onClick={() => store.addElements([createNumber(store.page, store.design.size)])}>
               <span style={{ fontFamily: 'Archivo Black', fontSize: '26px' }}>86%</span>
               <span>Add a big number</span>
+            </button>
+            <button
+              className="text-preset"
+              onClick={() => {
+                const el = createText('caption', store.page, store.design.size, brand);
+                const cur = String(store.pageIndex + 1).padStart(2, '0');
+                const tot = String(store.design.pages.length).padStart(2, '0');
+                el.name = 'Page number';
+                el.text = `${cur} / ${tot}`;
+                el.align = 'right';
+                el.w = Math.round(store.design.size.width * 0.14);
+                el.x = Math.round(store.design.size.width - el.w - 48);
+                el.y = Math.round(store.design.size.height - el.h - 36);
+                store.addElements([el]);
+                toast('Page number added');
+              }}
+            >
+              <span style={{ fontFamily: 'Inter', fontSize: '15px', fontWeight: 700 }}>01 / 05</span>
+              <span>Page number</span>
             </button>
           </div>
 

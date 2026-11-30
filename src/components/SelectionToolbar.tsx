@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { EditrimIcon } from './EditrimIcon';
 import type { EditorStore } from '../editor/useEditor';
 import type { ImageElement, ShapeElement, TextElement } from '../lib/types';
-import { clamp } from '../lib/utils';
+import { clamp, round } from '../lib/utils';
 
 type Pos = { left: number; top: number; below: boolean };
 
@@ -16,23 +16,59 @@ function normalizeHex(color: string | undefined, fallback = '#14130F'): string {
   return fallback;
 }
 
+function cycleListFormat(text: string): string {
+  const lines = text.split('\n');
+  const allBulleted = lines.every(l => !l.trim() || /^\s*[•\-]\s+/.test(l));
+  const allNumbered = lines.every(l => !l.trim() || /^\s*\d+\.\s+/.test(l));
+  if (allBulleted) {
+    let n = 1;
+    return lines.map(l => (l.trim() ? `${n++}. ${l.replace(/^\s*[•\-]\s+/, '')}` : l)).join('\n');
+  }
+  if (allNumbered) {
+    return lines.map(l => l.replace(/^\s*\d+\.\s+/, '')).join('\n');
+  }
+  return lines.map(l => (l.trim() ? `• ${l.replace(/^\s*(?:[•\-]|\d+\.)\s+/, '')}` : l)).join('\n');
+}
+
 export function SelectionToolbar({
   store,
   transforming,
+  croppingId,
   onEditText,
+  onCropImage,
+  onSetImageAsBg,
+  onShowTiming,
 }: {
   store: EditorStore;
   transforming: boolean;
+  croppingId?: string | null;
   onEditText: () => void;
+  onCropImage?: (id: string) => void;
+  onSetImageAsBg?: (img: ImageElement) => void;
+  onShowTiming?: () => void;
 }) {
   const barRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<Pos | null>(null);
+  const [popover, setPopover] = useState<'spacing' | 'position' | null>(null);
   const { selected, editingId } = store;
 
-  const visible = selected.length > 0 && !transforming && !editingId;
+  const visible = selected.length > 0 && !transforming && !editingId && !croppingId;
   const single = selected.length === 1 ? selected[0] : null;
   const allLocked = selected.length > 0 && selected.every(el => el.locked);
   const anyGrouped = selected.some(el => Boolean(el.groupId));
+
+  useEffect(() => {
+    setPopover(null);
+  }, [single?.id, selected.length]);
+
+  useEffect(() => {
+    if (!popover) return;
+    const onDown = (e: PointerEvent) => {
+      if (barRef.current && !barRef.current.contains(e.target as Node)) setPopover(null);
+    };
+    document.addEventListener('pointerdown', onDown);
+    return () => document.removeEventListener('pointerdown', onDown);
+  }, [popover]);
 
   const updatePosition = useCallback(() => {
     if (!visible) {
@@ -47,9 +83,9 @@ export function SelectionToolbar({
     }
     const rect = selEl.getBoundingClientRect();
     const areaRect = areaEl.getBoundingClientRect();
-    const stripEl = document.querySelector<HTMLElement>('.page-strip');
+    const stripEl = document.querySelector<HTMLElement>('.page-strip, .ed-timeline');
     const stripTop = stripEl?.getBoundingClientRect().top ?? areaRect.bottom;
-    const barW = barRef.current?.offsetWidth ?? 280;
+    const barW = barRef.current?.offsetWidth ?? 300;
     const barH = barRef.current?.offsetHeight ?? 36;
     const half = barW / 2;
 
@@ -169,11 +205,37 @@ export function SelectionToolbar({
                   <EditrimIcon name="plus" size={11} />
                 </button>
               </div>
+              <button
+                type="button"
+                className={`cv-qb-icon ${text.fontWeight >= 700 ? 'is-on' : ''}`}
+                onClick={() => store.patchElement(text.id, { fontWeight: text.fontWeight >= 700 ? 400 : 700 } as Partial<TextElement>)}
+                title="Bold"
+                aria-label="Bold"
+              >
+                <strong style={{ fontSize: 12 }}>B</strong>
+              </button>
               <button type="button" className="cv-qb-icon" onClick={cycleAlign} title={`Alignment: ${text.align}`} aria-label="Cycle text alignment">
                 <EditrimIcon
                   name={text.align === 'center' ? 'alignCenter' : text.align === 'right' ? 'alignRight' : 'alignLeft'}
                   size={13}
                 />
+              </button>
+              <button
+                type="button"
+                className="cv-qb-icon"
+                onClick={() => store.patchElement(text.id, { text: cycleListFormat(text.text) } as Partial<TextElement>)}
+                title="Toggle bullet / numbered list"
+                aria-label="Toggle list"
+              >
+                <span style={{ fontSize: 11, fontWeight: 700 }}>•≡</span>
+              </button>
+              <button
+                type="button"
+                className={`cv-qb-btn ${popover === 'spacing' ? 'is-on' : ''}`}
+                onClick={() => setPopover(p => (p === 'spacing' ? null : 'spacing'))}
+                title="Line & letter spacing"
+              >
+                <span>Spacing</span>
               </button>
               <span className="cv-qb-sep" aria-hidden="true" />
             </>
@@ -237,6 +299,17 @@ export function SelectionToolbar({
 
           {image && (
             <>
+              {onCropImage && (
+                <button
+                  type="button"
+                  className="cv-qb-btn"
+                  onClick={() => onCropImage(image.id)}
+                  title="Crop & reframe image (Double-click)"
+                >
+                  <EditrimIcon name="fit" size={12} />
+                  <span>Crop</span>
+                </button>
+              )}
               <button
                 type="button"
                 className="cv-qb-btn"
@@ -253,6 +326,16 @@ export function SelectionToolbar({
               >
                 <span>Flip</span>
               </button>
+              {onSetImageAsBg && (
+                <button
+                  type="button"
+                  className="cv-qb-btn"
+                  onClick={() => onSetImageAsBg(image)}
+                  title="Set image as page background"
+                >
+                  <span>Set BG</span>
+                </button>
+              )}
               <span className="cv-qb-sep" aria-hidden="true" />
             </>
           )}
@@ -290,15 +373,19 @@ export function SelectionToolbar({
             </>
           )}
 
-          <button type="button" className="cv-qb-icon" onClick={() => store.reorder('forward')} title="Bring forward (Ctrl+])" aria-label="Bring forward">
-            <EditrimIcon name="chevronUp" size={13} />
+          <button
+            type="button"
+            className={`cv-qb-btn ${popover === 'position' ? 'is-on' : ''}`}
+            onClick={() => setPopover(p => (p === 'position' ? null : 'position'))}
+            title="Position, layers & alignment"
+          >
+            <span>Position</span>
           </button>
-          <button type="button" className="cv-qb-icon" onClick={() => store.reorder('backward')} title="Send backward (Ctrl+[)" aria-label="Send backward">
-            <EditrimIcon name="chevronDown" size={13} />
-          </button>
-          <button type="button" className="cv-qb-icon" onClick={() => store.centerOnPage()} title="Centre on page" aria-label="Centre on page">
-            <EditrimIcon name="alignHorizontalCenter" size={13} />
-          </button>
+          {onShowTiming && (
+            <button type="button" className="cv-qb-icon" onClick={onShowTiming} title="Show element timing" aria-label="Show element timing">
+              <EditrimIcon name="clock" size={13} />
+            </button>
+          )}
           <span className="cv-qb-sep" aria-hidden="true" />
           <button type="button" className="cv-qb-icon" onClick={() => store.duplicateSelected()} title="Duplicate (Ctrl+D)" aria-label="Duplicate">
             <EditrimIcon name="duplicate" size={13} />
@@ -310,6 +397,63 @@ export function SelectionToolbar({
             <EditrimIcon name="trash" size={13} />
           </button>
         </>
+      )}
+
+      {popover === 'spacing' && text && (
+        <div className="cv-qb-pop" role="dialog" aria-label="Text spacing">
+          <label className="cv-qb-pop-slider">
+            <div><span>Letter spacing</span><b>{round(text.letterSpacing, 10)}</b></div>
+            <input
+              type="range"
+              min={-10}
+              max={30}
+              step={0.5}
+              value={text.letterSpacing}
+              onChange={e => store.patchElement(text.id, { letterSpacing: Number(e.target.value) } as Partial<TextElement>, { merge: 'qb-ls' })}
+            />
+          </label>
+          <label className="cv-qb-pop-slider">
+            <div><span>Line height</span><b>{round(text.lineHeight, 100)}</b></div>
+            <input
+              type="range"
+              min={0.75}
+              max={2.4}
+              step={0.05}
+              value={text.lineHeight}
+              onChange={e => store.patchElement(text.id, { lineHeight: Number(e.target.value) } as Partial<TextElement>, { merge: 'qb-lh' })}
+            />
+          </label>
+        </div>
+      )}
+
+      {popover === 'position' && (
+        <div className="cv-qb-pop" role="dialog" aria-label="Position and alignment">
+          <div className="cv-qb-pop-head">Layer order</div>
+          <div className="cv-qb-pop-grid-4">
+            <button type="button" onClick={() => store.reorder('front')} title="To front">Front</button>
+            <button type="button" onClick={() => store.reorder('forward')} title="Forward">Forward</button>
+            <button type="button" onClick={() => store.reorder('backward')} title="Backward">Back</button>
+            <button type="button" onClick={() => store.reorder('back')} title="To back">Bottom</button>
+          </div>
+          <div className="cv-qb-pop-head">Align to page</div>
+          <div className="cv-qb-pop-grid-3">
+            <button type="button" onClick={() => store.align('left', 'page')}>Left</button>
+            <button type="button" onClick={() => store.align('hcenter', 'page')}>Center</button>
+            <button type="button" onClick={() => store.align('right', 'page')}>Right</button>
+            <button type="button" onClick={() => store.align('top', 'page')}>Top</button>
+            <button type="button" onClick={() => store.align('vcenter', 'page')}>Middle</button>
+            <button type="button" onClick={() => store.align('bottom', 'page')}>Bottom</button>
+          </div>
+          {single && (
+            <div className="cv-qb-pop-meta">
+              <span>X {Math.round(single.x)}</span>
+              <span>Y {Math.round(single.y)}</span>
+              <span>W {Math.round(single.w)}</span>
+              <span>H {Math.round(single.h)}</span>
+              <span>{Math.round(single.rotation)}°</span>
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

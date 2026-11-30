@@ -1,0 +1,130 @@
+import { useState } from 'react';
+import { EditrimIcon } from './EditrimIcon';
+import { PagePreview } from './PagePreview';
+import type { EditorStore } from '../editor/useEditor';
+
+export function PageGridView({
+  open,
+  onClose,
+  store,
+}: {
+  open: boolean;
+  onClose: () => void;
+  store: EditorStore;
+}) {
+  const [picked, setPicked] = useState<string[]>([]);
+  if (!open) return null;
+
+  const { design } = store;
+  const pages = design.pages;
+  const allPicked = pages.length > 0 && picked.length === pages.length;
+
+  const togglePick = (id: string) => {
+    setPicked(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
+  };
+
+  const deletePicked = () => {
+    const keep = pages.filter(p => !picked.includes(p.id));
+    if (keep.length === 0) return;
+    store.restoreDesign({ ...design, pages: keep });
+    setPicked([]);
+  };
+
+  const toggleHidePicked = () => {
+    if (!picked.length) return;
+    const anyVisible = pages.some(p => picked.includes(p.id) && !p.hidden);
+    store.restoreDesign({
+      ...design,
+      pages: pages.map(p => (picked.includes(p.id) ? { ...p, hidden: anyVisible } : p)),
+    });
+  };
+
+  return (
+    <div className="ed-grid-overlay" role="dialog" aria-modal="true" aria-label="Grid view" onPointerDown={e => e.stopPropagation()}>
+      <header className="ed-grid-head">
+        <div className="ed-grid-title">
+          <strong>Grid view</strong>
+          <span>{pages.length} {pages.length === 1 ? 'page' : 'pages'}</span>
+        </div>
+        <div className="ed-grid-actions">
+          <button
+            type="button"
+            className="ed-grid-btn"
+            onClick={() => setPicked(allPicked ? [] : pages.map(p => p.id))}
+          >
+            {allPicked ? 'Clear selection' : 'Select all'}
+          </button>
+          {picked.length > 0 && (
+            <>
+              <button type="button" className="ed-grid-btn" onClick={toggleHidePicked}>
+                <EditrimIcon name="eyeOff" size={13} /> Hide / Show ({picked.length})
+              </button>
+              <button
+                type="button"
+                className="ed-grid-btn is-danger"
+                onClick={deletePicked}
+                disabled={picked.length >= pages.length}
+              >
+                <EditrimIcon name="trash" size={13} /> Delete ({picked.length})
+              </button>
+            </>
+          )}
+          <button type="button" className="ed-grid-btn is-primary" onClick={() => store.addPage(pages.length - 1)}>
+            <EditrimIcon name="plus" size={13} /> Add page
+          </button>
+          <button type="button" className="ed-grid-close" onClick={onClose} aria-label="Close grid view">
+            <EditrimIcon name="close" size={16} />
+          </button>
+        </div>
+      </header>
+
+      <div className="ed-grid-body">
+        {pages.map((p, i) => {
+          const isCurrent = i === store.activePage;
+          const isPicked = picked.includes(p.id);
+          return (
+            <div key={p.id} className={`ed-grid-card ${isCurrent ? 'is-active' : ''} ${p.hidden ? 'is-hidden' : ''} ${isPicked ? 'is-picked' : ''}`}>
+              <div
+                className="ed-grid-thumb"
+                onClick={() => {
+                  store.setActivePage(i);
+                  onClose();
+                }}
+              >
+                <PagePreview page={p} size={design.size} />
+                {p.hidden && (
+                  <span className="ed-grid-hidden-badge">
+                    <EditrimIcon name="eyeOff" size={12} /> Hidden
+                  </span>
+                )}
+              </div>
+              <div className="ed-grid-meta">
+                <label className="ed-grid-check">
+                  <input type="checkbox" checked={isPicked} onChange={() => togglePick(p.id)} aria-label={`Select page ${i + 1}`} />
+                  <span>{i + 1}. {p.name}</span>
+                </label>
+                <div className="ed-grid-card-btns">
+                  <button type="button" onClick={() => store.movePage(i, i - 1)} disabled={i === 0} title="Move left">
+                    <EditrimIcon name="chevronLeft" size={13} />
+                  </button>
+                  <button type="button" onClick={() => store.movePage(i, i + 1)} disabled={i === pages.length - 1} title="Move right">
+                    <EditrimIcon name="chevronRight" size={13} />
+                  </button>
+                  <button type="button" onClick={() => store.togglePageHidden(i)} title={p.hidden ? 'Show in presentation' : 'Hide page'}>
+                    <EditrimIcon name={p.hidden ? 'eye' : 'eyeOff'} size={13} />
+                  </button>
+                  <button type="button" onClick={() => store.duplicatePage(i)} title="Duplicate page">
+                    <EditrimIcon name="duplicate" size={13} />
+                  </button>
+                  <button type="button" className="is-danger" onClick={() => store.deletePage(i)} disabled={pages.length <= 1} title="Delete page">
+                    <EditrimIcon name="trash" size={13} />
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

@@ -417,19 +417,43 @@ export function PaintField({ paint, onChange, label }: { paint: Paint; onChange:
   );
 }
 
+const SHADOW_PRESETS: { id: string; label: string; value: Shadow | null }[] = [
+  { id: 'none', label: 'None', value: null },
+  { id: 'drop', label: 'Drop', value: { x: 0, y: 10, blur: 24, color: 'rgba(0,0,0,0.24)' } },
+  { id: 'soft', label: 'Soft', value: { x: 0, y: 18, blur: 42, color: 'rgba(0,0,0,0.18)' } },
+  { id: 'glow', label: 'Glow', value: { x: 0, y: 0, blur: 28, color: '#2440F0' } },
+  { id: 'outline', label: 'Outline', value: { x: 0, y: 0, blur: 2, color: '#14130F' } },
+  { id: 'deep', label: 'Deep', value: { x: 10, y: 14, blur: 28, color: 'rgba(0,0,0,0.42)' } },
+];
+
 export function ShadowField({ shadow, onChange }: { shadow?: Shadow | null; onChange: (s: Shadow | null) => void }) {
   const enabled = Boolean(shadow);
   return (
     <div className="shadow-field">
       <div className="toggle-row">
-        <span>Drop shadow</span>
+        <span>Shadow</span>
         <Switch
           size="sm"
           color="#2563eb"
           checked={enabled}
-          onChange={next => onChange(next ? { x: 0, y: 8, blur: 24, color: 'rgba(0,0,0,0.22)' } : null)}
+          onChange={next => onChange(next ? { x: 0, y: 10, blur: 24, color: 'rgba(0,0,0,0.24)' } : null)}
           label=""
         />
+      </div>
+      <div className="insp-effect-grid" style={{ marginTop: 6 }}>
+        {SHADOW_PRESETS.map(p => {
+          const active =
+            (!p.value && !shadow) ||
+            (Boolean(p.value && shadow) &&
+              p.value!.x === shadow!.x &&
+              p.value!.y === shadow!.y &&
+              p.value!.blur === shadow!.blur);
+          return (
+            <button key={p.id} type="button" className={active ? 'active' : ''} onClick={() => onChange(p.value ? { ...p.value } : null)}>
+              {p.label}
+            </button>
+          );
+        })}
       </div>
       {shadow && (
         <div className="shadow-controls">

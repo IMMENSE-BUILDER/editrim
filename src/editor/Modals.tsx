@@ -536,39 +536,47 @@ export function ResizeModal({
   onClose,
   design,
   onResize,
+  onCopyAndResize,
   onOpenCampaign,
 }: {
   open: boolean;
   onClose: () => void;
   design: Design;
-  onResize: (w: number, h: number) => void;
+  onResize: (w: number, h: number, name?: string) => void;
+  onCopyAndResize?: (w: number, h: number, name?: string) => void;
   onOpenCampaign?: () => void;
 }) {
   const [w, setW] = useState(design.size.width);
   const [h, setH] = useState(design.size.height);
+  const [presetName, setPresetName] = useState(design.size.name);
 
   useEffect(() => {
     if (open) {
       setW(design.size.width);
       setH(design.size.height);
+      setPresetName(design.size.name);
     }
-  }, [open, design.size.width, design.size.height]);
+  }, [open, design.size.width, design.size.height, design.size.name]);
 
   const presets = [
+    { name: 'Instagram 4:5', w: 1080, h: 1350 },
     { name: 'Square post', w: 1080, h: 1080 },
-    { name: 'Story', w: 1080, h: 1920 },
+    { name: 'Story / Reel', w: 1080, h: 1920 },
     { name: 'Presentation', w: 1920, h: 1080 },
-    { name: 'A4 portrait', w: 1240, h: 1754 },
+    { name: 'Business Card', w: 1050, h: 600 },
+    { name: 'A4 Poster', w: 1240, h: 1754 },
     { name: 'LinkedIn', w: 1200, h: 1200 },
     { name: 'YouTube', w: 1280, h: 720 },
   ];
+
+  const sameSize = w === design.size.width && h === design.size.height;
 
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title="Resize canvas"
-      subtitle="Content scales proportionally and stays centred. Nothing is cropped."
+      title="Resize & Magic Switch"
+      subtitle="Content scales proportionally and stays centred. Copy & resize keeps the original untouched."
       footer={
         <>
           {onOpenCampaign && (
@@ -583,14 +591,24 @@ export function ResizeModal({
             </GlassButton>
           )}
           <GlassButton material="clear" size="sm" onClick={onClose}>Cancel</GlassButton>
+          {onCopyAndResize && (
+            <GlassButton
+              material="clear"
+              size="sm"
+              onClick={() => { onCopyAndResize(w, h, presetName); onClose(); }}
+              disabled={sameSize}
+            >
+              Copy &amp; resize
+            </GlassButton>
+          )}
           <GlassButton
             material="tinted"
             size="sm"
             className="bg-[#2440F0] text-white"
-            onClick={() => { onResize(w, h); onClose(); }}
-            disabled={w === design.size.width && h === design.size.height}
+            onClick={() => { onResize(w, h, presetName); onClose(); }}
+            disabled={sameSize}
           >
-            Resize canvas
+            Resize this design
           </GlassButton>
         </>
       }
@@ -603,17 +621,17 @@ export function ResizeModal({
       <div className="custom-size-row" style={{ marginTop: 18 }}>
         <div className="field">
           <label className="field-label" htmlFor="resize-w">Width (px)</label>
-          <input id="resize-w" className="input" type="number" min={100} max={6000} value={w} onChange={e => setW(Math.max(100, Math.min(6000, Number(e.target.value) || 100)))} />
+          <input id="resize-w" className="input" type="number" min={100} max={6000} value={w} onChange={e => { setW(Math.max(100, Math.min(6000, Number(e.target.value) || 100))); setPresetName('Custom size'); }} />
         </div>
         <span className="custom-x">×</span>
         <div className="field">
           <label className="field-label" htmlFor="resize-h">Height (px)</label>
-          <input id="resize-h" className="input" type="number" min={100} max={6000} value={h} onChange={e => setH(Math.max(100, Math.min(6000, Number(e.target.value) || 100)))} />
+          <input id="resize-h" className="input" type="number" min={100} max={6000} value={h} onChange={e => { setH(Math.max(100, Math.min(6000, Number(e.target.value) || 100))); setPresetName('Custom size'); }} />
         </div>
       </div>
       <div className="resize-presets">
         {presets.map(p => (
-          <button key={p.name} className={w === p.w && h === p.h ? 'active' : ''} onClick={() => { setW(p.w); setH(p.h); }}>
+          <button key={p.name} className={w === p.w && h === p.h ? 'active' : ''} onClick={() => { setW(p.w); setH(p.h); setPresetName(p.name); }}>
             {p.name}
             <small>{p.w}×{p.h}</small>
           </button>
