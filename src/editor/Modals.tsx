@@ -10,7 +10,7 @@ import type { Design } from '../lib/types';
 import { exportDesign, type ExportFormat } from '../lib/export';
 import { exportMotion, type MotionFormat } from '../lib/motionExport';
 import { useToast } from '../components/Toast';
-import { buildShareLink } from '../lib/share';
+import { buildShareLink, type ShareResult } from '../lib/share';
 import '../styles/export.css';
 
 type ModalFormat = ExportFormat | MotionFormat;
@@ -383,22 +383,23 @@ export function ShareModal({
   onPreviewSite?: () => void;
 }) {
   const { toast } = useToast();
-  const [state, setState] = useState<{ url: string; ok: boolean; reason?: string } | null>(null);
+  const [preview, setPreview] = useState<{ design: Design; result: ShareResult } | null>(null);
+  const state = preview?.design === design ? preview.result : null;
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
+    setPreview(null);
     setCopied(false);
-    setState(null);
-    let alive = true;
-    buildShareLink(design)
-      .then(res => { if (alive) setState(res); })
-      .catch(() => { if (alive) setState(null); });
-    return () => { alive = false; };
+    if (!open) return;
+    const controller = new AbortController();
+    buildShareLink(design, controller.signal).then(result => {
+      if (!controller.signal.aborted) setPreview({ design, result });
+    });
+    return () => controller.abort();
   }, [open, design]);
 
   const copy = async () => {
-    if (!state) return;
+    if (!state?.ok) return;
     try {
       await navigator.clipboard.writeText(state.url);
       setCopied(true);
@@ -407,7 +408,10 @@ export function ShareModal({
     } catch {
       const input = document.getElementById('share-url') as HTMLInputElement | null;
       input?.select();
-      document.execCommand('copy');
+      if (!input || !document.execCommand('copy')) {
+        toast('Select the link and copy it manually.', 'error');
+        return;
+      }
       setCopied(true);
       toast('Link copied');
     }
@@ -418,7 +422,7 @@ export function ShareModal({
       open={open}
       onClose={onClose}
       title="Share a view link"
-      subtitle="A link that opens a read-only preview. The design travels inside the URL — no server involved."
+      subtitle="Anyone with the link can view and save static images of the visible pages. Layers and links are flattened."
       width={560}
       footer={
         <>
@@ -430,7 +434,7 @@ export function ShareModal({
               icon={<EditrimIcon name="website" size={15} />}
               iconPosition="start"
             >
-              Preview site
+              Local site preview
             </GlassButton>
           )}
           <GlassButton material="clear" size="sm" onClick={onClose}>Close</GlassButton>
@@ -449,15 +453,17 @@ export function ShareModal({
       }
     >
       {!state ? (
-        <div className="share-loading"><Loader2 size={18} className="spin" /> Packing the design…</div>
+        <div className="share-loading"><Loader2 size={18} className="spin" /> Rendering visible pages…</div>
       ) : (
         <>
-          <div className="share-input">
-            <input id="share-url" readOnly value={state.url} onFocus={e => e.currentTarget.select()} />
-            <button className="btn btn-secondary btn-sm" onClick={() => window.open(state.url, '_blank', 'noreferrer')}>
-              <EditrimIcon name="external" size={14} /> Preview
-            </button>
-          </div>
+          {state.ok && (
+            <div className="share-input">
+              <input id="share-url" readOnly value={state.url} onFocus={e => e.currentTarget.select()} />
+              <button className="btn btn-secondary btn-sm" onClick={() => window.open(state.url, '_blank', 'noreferrer')}>
+                <EditrimIcon name="external" size={14} /> Preview
+              </button>
+            </div>
+          )}
           {!state.ok && (
             <div className="share-warning">
               <EditrimIcon name="share" size={15} />
@@ -470,7 +476,8 @@ export function ShareModal({
             <span><EditrimIcon name="check" size={13} /> Entirely client-side</span>
           </div>
           <div className="share-hint">
-            Tip: for print or client work, use Download → PDF. A link is best for a quick review.
+            New links exclude hidden pages and layers, speaker notes, comments and source files.
+            Check the preview before sending. Links cannot be revoked. Older links may still contain private project data.
           </div>
         </>
       )}

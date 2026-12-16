@@ -1,6 +1,6 @@
 import LZString from 'lz-string';
 import type { Align, Background, Design, El, ElementLink, Paint, Page, Shadow, VAlign } from './types';
-import { hydrateAssets } from './storage';
+import { isVisibleLayer, renderSnapshot, validSnapshotSize } from './snapshot';
 import { safeCssColor, safeHref, safeMediaSrc, stripDangerousKeys } from './safeUrl';
 import { sanitizeSvgDataUrl } from './safeSvg';
 
@@ -31,7 +31,7 @@ const shortStr = (v: unknown, fallback: string, max = 500) =>
 
 function cleanSrc(raw: unknown): string {
   const src = safeMediaSrc(raw);
-  if (!src) return '';
+  if (!src || /^(asset|blob):/i.test(src)) return '';
   if (/^data:image\/svg\+xml/i.test(src)) {
     return sanitizeSvgDataUrl(src);
   }
@@ -298,18 +298,18 @@ function sanitizeSharedDesign(raw: unknown): Design | null {
     const rp = d.pages[pi];
     if (!rp || typeof rp !== 'object') continue;
     const p = rp as Record<string, unknown>;
+    if (p.hidden) continue;
     const rawEls = Array.isArray(p.elements) ? p.elements.slice(0, MAX_ELEMENTS_PER_PAGE) : [];
     const elements: El[] = [];
     for (let ei = 0; ei < rawEls.length; ei++) {
       const cleaned = cleanElement(rawEls[ei], ei);
-      if (cleaned) elements.push(cleaned);
+      if (cleaned && isVisibleLayer(cleaned)) elements.push(cleaned);
     }
     pages.push({
       id: shortStr(p.id, `p_${pi}`, 80).replace(/[^a-zA-Z0-9_-]/g, '') || `p_${pi}`,
       name: shortStr(p.name, `Page ${pi + 1}`, 120),
       background: cleanBackground(p.background),
       elements,
-      ...(typeof p.notes === 'string' ? { notes: p.notes.slice(0, 4000) } : {}),
       ...(p.transition && ['none', 'fade', 'slide', 'zoom', 'wipe', 'morph'].includes(String(p.transition))
         ? { transition: p.transition as Page['transition'] }
         : {}),
@@ -332,25 +332,97 @@ function sanitizeSharedDesign(raw: unknown): Design | null {
 
 export type ShareResult = { url: string; ok: boolean; reason?: string };
 
-export async function buildShareLink(design: Design): Promise<ShareResult> {
-  const hydrated = await hydrateAssets(design);
-  const json = JSON.stringify(hydrated);
-  const payload = LZString.compressToEncodedURIComponent(json);
-  const url = `${window.location.origin}/view#d=${payload}`;
-  if (url.length > 100_000) {
-    return {
-      url,
-      ok: false,
-      reason: 'This design contains large images. Export a PDF or remove uploads to share it as a link.',
-    };
+const MAX_LINK_LENGTH = 100_000;
+const SNAPSHOT_PREFIX = 'd=v2.';
+const failed = (reason: string): ShareResult => ({ ok: false, url: '', reason });
+
+/** Fit the rendered page into its share of the URL. Never encode project JSON. */
+function encodePage(canvas: HTMLCanvasElement, budget: number): string | null {
+  const scaled = document.createElement('canvas');
+  try {
+    for (const edge of [1280, 960, 720, 512, 384, 256]) {
+      const ratio = Math.min(1, edge / Math.max(canvas.width, canvas.height));
+      const frame = ratio === 1 ? canvas : scaled;
+      if (ratio !== 1) {
+        scaled.width = Math.max(1, Math.round(canvas.width * ratio));
+        scaled.height = Math.max(1, Math.round(canvas.height * ratio));
+        scaled.getContext('2d')!.drawImage(canvas, 0, 0, scaled.width, scaled.height);
+      }
+      const quality = edge >= 960 ? 0.84 : 0.72;
+      let image = frame.toDataURL('image/webp', quality);
+      if (!image.startsWith('data:image/webp;base64,')) image = frame.toDataURL('image/jpeg', quality);
+      const match = /^data:image\/(webp|jpeg);base64,(.+)$/.exec(image);
+      if (!match) throw new Error('Could not encode page');
+      if (match[2].length <= budget) return match[2].replaceAll('+', '-').replaceAll('/', '_');
+    }
+    return null;
+  } finally {
+    scaled.width = canvas.width = 0;
   }
-  return { url, ok: true };
+}
+
+export async function buildShareLink(design: Design, signal?: AbortSignal): Promise<ShareResult> {
+  const pages = design.pages.filter(page => !page.hidden);
+  if (!pages.length) return failed('Unhide at least one page before sharing.');
+  if (pages.length > MAX_PAGES) return failed(`Share up to ${MAX_PAGES} visible pages at a time.`);
+  if (!validSnapshotSize(design.size)) return failed('Check the page dimensions before sharing.');
+  const { width, height } = design.size;
+  let url = `${window.location.origin}/view#${SNAPSHOT_PREFIX}${width}.${height}.${pages.length}`;
+  try {
+    for (const [i, page] of pages.entries()) {
+      signal?.throwIfAborted();
+      const canvas = await renderSnapshot(page, design.size);
+      signal?.throwIfAborted();
+      const budget = Math.floor((MAX_LINK_LENGTH - url.length) / (pages.length - i)) - 1;
+      const frame = encodePage(canvas, budget);
+      if (!frame) return failed('Preview too large. Try fewer visible pages or download a PNG of the current page.');
+      url += '.' + frame;
+    }
+    return { ok: true, url };
+  } catch {
+    return failed('Could not render every visible page. Check the images and try again. No link was created.');
+  }
+}
+
+function decodeSnapshot(payload: string): Design | null {
+  const [w, h, count, ...frames] = payload.split('.');
+  const width = Number(w);
+  const height = Number(h);
+  if (!validSnapshotSize({ width, height }) || !frames.length || frames.length > MAX_PAGES || frames.length !== Number(count)) return null;
+  const pages: Page[] = [];
+  for (const frame of frames) {
+    if (!/^[a-zA-Z0-9_-]+={0,2}$/.test(frame)) return null;
+    const base64 = frame.replaceAll('-', '+').replaceAll('_', '/');
+    const data = atob(base64);
+    // Check file signatures and length so a truncated link cannot silently lose pages.
+    const webp = data.startsWith('RIFF') && data.slice(8, 12) === 'WEBP'
+      && data.charCodeAt(4) + 256 * data.charCodeAt(5) + 65536 * data.charCodeAt(6) + 16777216 * data.charCodeAt(7) + 8 === data.length;
+    const jpeg = data.startsWith('\xff\xd8\xff') && data.endsWith('\xff\xd9');
+    if (!webp && !jpeg) return null;
+    const src = `data:image/${webp ? 'webp' : 'jpeg'};base64,${base64}`;
+    const n = pages.length + 1;
+    pages.push({
+      id: `p_${n}`, name: `Page ${n}`, elements: [],
+      background: { kind: 'image', src, fit: 'contain' },
+    });
+  }
+  return {
+    id: 'shared', title: 'Shared preview', category: 'Shared',
+    size: { name: `${width} × ${height}`, width, height },
+    pages, createdAt: Date.now(), updatedAt: Date.now(),
+  };
+}
+
+export function isSnapshotShare(hash: string) {
+  return hash.replace(/^#/, '').startsWith(SNAPSHOT_PREFIX);
 }
 
 export function decodeShare(hash: string): Design | null {
   try {
     const raw = hash.startsWith('#') ? hash.slice(1) : hash;
     if (raw.length > MAX_COMPRESSED_CHARS) return null;
+    if (isSnapshotShare(raw)) return decodeSnapshot(raw.slice(SNAPSHOT_PREFIX.length));
+    // Read old links only. Their original bytes cannot be recalled or redacted.
     const params = new URLSearchParams(raw);
     const data = params.get('d');
     if (!data || data.length > MAX_COMPRESSED_CHARS) return null;

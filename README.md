@@ -33,7 +33,7 @@ No account. No watermark. Your designs stay yours. AI runs through a serverless 
 - **Version history** — automatic snapshots and named checkpoints stored in IndexedDB, with thumbnails, restore, save-a-copy and delete, capped at 40 versions per design.
 - **Bulk create** — paste or upload a CSV, map columns to text layers (or use `{{tokens}}`), preview each row and generate up to 100 real pages.
 - **Quick actions and inline AI** — a Ctrl K / `/` command palette for every tool, and selection-anchored Rewrite, Shorten, Expand, Tone and Translate actions on any text box with an explicit preview before applying.
-- **Share links** — the entire design is compressed into the URL; anyone can view a read-only copy and import an editable one.
+- **Share links** — visible pages are rendered locally as images. Anyone with the URL can view, download or add to a flattened copy, not edit the original layers.
 - **Autosave** to local storage, with uploaded images stored in IndexedDB.
 - **AI Studio (6 tools)** powered by **MiniMax M3.1 Flash** through **Vercel AI Gateway**:
   - **AI Design** — a complete, editable page from a brief, with brand colours and fonts.
@@ -82,7 +82,7 @@ Build command `npm run build`, output `dist`. The AI function gets a 60s max dur
 - Canvas 2D renderer for exports (text wrapping, gradients, shadows, image filters)
 - Canvas 2D photo pipeline: rotate/flip → exact source crop → tonal pass → text, with a draft preview while controls move and a full-resolution export
 - jsPDF for raster PDF export, including print bleed and crop marks
-- LZ-String for share links
+- WebP/JPEG snapshots for new share links; LZ-String for legacy links
 - IndexedDB for uploads, photo sources, video media and version-history snapshots; localStorage for designs, brand kit, photo sessions and video projects
 - **Vercel AI Gateway + MiniMax M3.1 Flash** via a serverless AI proxy and matching Vite dev middleware
 - **Vercel Web Analytics** for cookieless, aggregate page views on production
@@ -124,13 +124,15 @@ Further reading:
 Editrim is local-first:
 
 - Designs live in your browser's local storage. Clearing site data removes them.
-- Uploaded images live in IndexedDB on this device and are never uploaded to a server.
+- Uploaded originals live in IndexedDB on this device. Visible pixels can be included in exports, share links and opt-in AI Review.
 - An imported photo is stored as a single source blob in IndexedDB, with its edit stack in local storage. Both are local; nothing is sent anywhere.
 - Video projects keep their media blobs in IndexedDB and project JSON in local storage; nothing is uploaded.
 - Vercel Web Analytics records aggregate page views, route paths and referrers on the deployed site. It is cookieless and never receives design content, uploads, AI prompts or account data.
-- Designs do not sync across devices. Share links carry a snapshot of the design inside the URL, not on a server.
+- Designs do not sync across devices. New links carry rendered pages and dimensions in the URL fragment, not the source design, media files, notes, comments, layer names, hidden pages or hidden layers. Check the preview before sending. Anyone with the link can save it; links are not encrypted or revocable. Never rely on blur or covering an element as secure redaction.
+- The existing 50-page and 100,000-character limits apply. Images can be downscaled to fit. If the preview cannot fit or a required image fails to load, no link is created.
+- **Previously sent links cannot be recalled.** Older links may contain full projects, including private data and source images. The legacy viewer hides marked pages and layers and disables project import, but the old URL itself does not change. Create a fresh link instead of forwarding it.
 - Template photos are loaded from Unsplash. Uploads and exports work offline once the page is loaded; remote photos need a connection.
-- **AI is opt-in per action.** Text actions send your prompt plus a compact scene description. AI Review renders a temporary snapshot of the current page and sends it for visual inspection. Editrim does not store prompts, scenes or snapshots; Vercel AI Gateway may process them under its own terms.
+- **AI is opt-in per action.** Text actions send your prompt plus a compact scene description. AI Review sends only a flattened image of the current visible page as design content, including visible text and photos. It never sends a separate scene description or falls back to raw text. Editrim does not store prompts, scenes or snapshots; Vercel AI Gateway may process them under its own terms.
 - AI results are drafts. They are previewed before insertion, and AI edits are shown as explicit commands before they can be applied. AI can be wrong.
 - **Not implemented:** image segmentation (background remover/Magic Eraser), inpainting, generated video/audio, real-time multiplayer, cloud sync, social scheduling, print fulfilment, and Canva's asset library. The UI does not pretend they exist. The photo editor's adjustments are deterministic Canvas maths, not generative AI.
 
@@ -143,7 +145,7 @@ The app was tested end-to-end with Playwright against Chrome:
 - layer hide/lock, page duplicate/reorder/delete, resize
 - PNG (incl. transparent), JPG and multi-page PDF downloads
 - uploads persisted through reload
-- share link preview and editable import
+- visible-page sharing, legacy reads, flat copy import and mocked Review: run `node scripts/privacy-e2e.mjs` against a local server (optional `BASE_URL` and `CHROMIUM_PATH`)
 - present mode navigation
 - Studio pro audit: Resize variants create linked designs; text effects apply stroke and highlight; image crop zoom and circle mask transform the layer; marquee selects six layers; tidy up repositions a selection; autosave writes a version snapshot; command palette opens history; export produces real SVG (text and clip paths) and WebP; speaker notes render in present mode; presenter timer runs at `/present/:id?presenter=1`
 - Studio responsive audit: command palette, resize studio and export modal fit at 1440, 1366, 1024 and 390 px, in light and dark, with no horizontal overflow

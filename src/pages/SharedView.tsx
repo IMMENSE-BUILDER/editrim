@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { GlassButton, GlassCard } from '@/components/liquid-glass';
 
 import { Logo } from '../components/Brand';
 import { PagePreview } from '../components/PagePreview';
-import { decodeShare } from '../lib/share';
+import { decodeShare, isSnapshotShare } from '../lib/share';
 import { saveDesign } from '../lib/storage';
 import type { Design } from '../lib/types';
 import { downloadBlob, safeFilename, uid } from '../lib/utils';
@@ -13,27 +13,27 @@ import { useToast } from '../components/Toast';
 import { EditrimIcon } from '../components/EditrimIcon';
 
 export default function SharedView() {
+  const { hash } = useLocation();
+  return <SharedPreview key={hash} hash={hash} />;
+}
+
+function SharedPreview({ hash }: { hash: string }) {
   const navigate = useNavigate();
   const { toast } = useToast();
-  const [design, setDesign] = useState<Design | null>(null);
-  const [checked, setChecked] = useState(false);
+  const design = useMemo(() => decodeShare(hash), [hash]);
   const [page, setPage] = useState(0);
   const [downloading, setDownloading] = useState(false);
 
   useEffect(() => {
-    const decoded = decodeShare(window.location.hash);
-    if (decoded) {
-      setDesign(decoded);
-      document.title = `${decoded.title} — Shared — Editrim`;
-    }
-    setChecked(true);
-  }, []);
+    document.title = design ? `${design.title} — Shared — Editrim` : 'Shared preview — Editrim';
+  }, [design]);
 
+  const snapshot = isSnapshotShare(hash);
   const aspect = design ? design.size.width / design.size.height : 1;
   const pages = design?.pages.length ?? 0;
 
   const importCopy = () => {
-    if (!design) return;
+    if (!design || !snapshot) return;
     const copy: Design = {
       ...structuredClone(design),
       id: uid('d'),
@@ -58,7 +58,8 @@ export default function SharedView() {
     if (!design) return;
     setDownloading(true);
     try {
-      const canvas = await renderPageCanvas(design.pages[page], design.size, { scale: 2, transparent: false });
+      const scale = Math.min(2, (snapshot ? 1280 : 4096) / Math.max(design.size.width, design.size.height));
+      const canvas = await renderPageCanvas(design.pages[page], design.size, { scale, snapshot: true });
       const blob = await canvasToBlob(canvas, 'image/png');
       downloadBlob(blob, `${safeFilename(design.title)}.png`);
       toast('PNG downloaded');
@@ -68,8 +69,6 @@ export default function SharedView() {
       setDownloading(false);
     }
   };
-
-  if (!checked) return null;
 
   if (!design) {
     return (
@@ -85,7 +84,7 @@ export default function SharedView() {
           <div className="shared-empty-art"><EditrimIcon name="share" size={24} /></div>
           <h1>This link is missing its design.</h1>
           <p>
-            A Editrim share link carries the whole design inside the URL. If it was shortened or edited,
+            An Editrim share link carries the preview inside the URL. If it was shortened or edited,
             part of the design may have been lost. Ask the sender for a fresh link.
           </p>
           <Link to="/" className="btn btn-primary">Go to Editrim <EditrimIcon name="arrowRight" size={15} /></Link>
@@ -108,9 +107,11 @@ export default function SharedView() {
           <GlassButton material="clear" size="sm" onClick={download} disabled={downloading} icon={<EditrimIcon name="download" size={14} />} iconPosition="start">
             {downloading ? 'Exporting…' : 'PNG'}
           </GlassButton>
-          <GlassButton material="clear" size="sm" onClick={importCopy} icon={<EditrimIcon name="pencil" size={14} />} iconPosition="start">
-            Edit a copy
-          </GlassButton>
+          {snapshot && (
+            <GlassButton material="clear" size="sm" onClick={importCopy} icon={<EditrimIcon name="pencil" size={14} />} iconPosition="start">
+              Edit a copy
+            </GlassButton>
+          )}
           <GlassButton asChild material="tinted" size="sm" className="bg-[#2440F0] text-white" icon={<EditrimIcon name="arrowRight" size={14} />}>
             <Link to="/editor/new">Make your own</Link>
           </GlassButton>
@@ -126,11 +127,15 @@ export default function SharedView() {
             <span>{pages} {pages === 1 ? 'page' : 'pages'}</span>
             <span>No account needed</span>
           </div>
-          <p>A read-only preview, packed entirely into the link. Edit a copy to make it yours — the original stays untouched.</p>
+          <p>{snapshot
+            ? 'Each page is a flat image. Edit a copy to add your own layers on top.'
+            : 'This older link may include private project data. Ask the sender for a fresh preview before forwarding it.'}</p>
           <div className="shared-buttons">
-            <GlassButton material="tinted" size="md" className="bg-[#14130F] text-[#F4F1EA]" onClick={importCopy} icon={<EditrimIcon name="external" size={14} />}>
-              Edit a copy
-            </GlassButton>
+            {snapshot && (
+              <GlassButton material="tinted" size="md" className="bg-[#14130F] text-[#F4F1EA]" onClick={importCopy} icon={<EditrimIcon name="external" size={14} />}>
+                Edit a copy
+              </GlassButton>
+            )}
             <GlassButton material="clear" size="md" onClick={() => setPage(p => (p + 1) % pages)}>
               Next page
             </GlassButton>
@@ -140,7 +145,7 @@ export default function SharedView() {
             <ul>
               <li>View every page</li>
               <li>Download a PNG</li>
-              <li>Make an editable copy</li>
+              {snapshot && <li>Add to a flattened copy</li>}
             </ul>
           </div>
         </GlassCard>
@@ -148,6 +153,7 @@ export default function SharedView() {
         <main className="shared-stage">
           <div className="shared-page-wrap" style={{ aspectRatio: aspect }}>
             <PagePreview
+              key={page}
               page={design.pages[page]}
               size={design.size}
               interactiveLinks

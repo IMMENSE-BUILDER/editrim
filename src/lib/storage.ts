@@ -260,35 +260,3 @@ export async function resolveSrc(src: string): Promise<string> {
   const data = await getAsset(assetId(src));
   return data ?? '';
 }
-
-/** Inline uploaded assets as data URLs — used for share links. */
-export async function hydrateAssets(design: Design): Promise<Design> {
-  const copy = structuredClone(design);
-  await Promise.all(
-    copy.pages.flatMap(p =>
-      p.elements.flatMap(el => {
-        if (el.type === 'image' && isAssetSrc(el.src)) {
-          return [resolveSrc(el.src).then(data => { if (data) el.src = data; })];
-        }
-        if (el.type === 'mockup' && el.src && isAssetSrc(el.src)) {
-          return [resolveSrc(el.src).then(data => { if (data) el.src = data; })];
-        }
-        if (el.type === 'grid') {
-          return el.cells
-            .filter(c => c.src && isAssetSrc(c.src))
-            .map(c => resolveSrc(c.src!).then(data => { if (data) c.src = data; }));
-        }
-        return [];
-      }),
-    ),
-  );
-  await Promise.all(
-    copy.pages.map(async p => {
-      if (p.background.kind === 'image' && isAssetSrc(p.background.src)) {
-        const data = await resolveSrc(p.background.src);
-        if (data) p.background.src = data;
-      }
-    }),
-  );
-  return copy;
-}
