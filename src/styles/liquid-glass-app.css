@@ -1621,3 +1621,37 @@ body:has(.editor) {
   border-color: color-mix(in srgb, var(--accent) 55%, transparent);
   color: var(--accent);
 }
+
+/* Context actions stay inside the viewport, including nested canvas actions. */
+.cv-menu {
+  max-width: calc(100vw - 16px);
+  overscroll-behavior: contain;
+}
+
+.cv-menu-heading {
+  padding: 7px 10px 9px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--ink) 66%, transparent);
+}
+
+.cv-menu .cv-menu-sub[popover] {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+}
+
+.cv-menu .cv-menu-sub:not([popover]) {
+  position: static;
+  width: auto;
+  margin: 2px 0 4px 18px;
+  background: color-mix(in srgb, var(--ink) 5%, transparent) !important;
+  box-shadow: none !important;
+}
+
+.cv-menu-row[aria-expanded='true']:has(+ .cv-menu-sub:not([popover])) .cv-menu-chev {
+  transform: rotate(90deg);
+}

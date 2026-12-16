@@ -12,6 +12,7 @@ import PhotoEditor from './pages/PhotoEditor';
 import Present from './pages/Present';
 import SharedView from './pages/SharedView';
 import NotFound from './pages/NotFound';
+import { ContextActionsProvider } from './components/ContextActions';
 import { ToastProvider } from './components/Toast';
 
 function ScrollToTop() {
@@ -33,21 +34,23 @@ export default function App() {
   return (
     <ToastProvider>
       <ScrollToTop />
-      <Routes>
-        <Route path="/" element={<Landing />} />
-        <Route path="/templates" element={<Templates />} />
-        <Route path="/dashboard" element={<Home />} />
-        <Route path="/projects" element={<ProjectsRoute />} />
-        <Route path="/editor/:id" element={<Editor />} />
-        <Route path="/videos" element={<Videos />} />
-        <Route path="/video" element={<Navigate to="/videos" replace />} />
-        <Route path="/video/:id" element={<VideoEditor />} />
-        <Route path="/photo" element={<PhotoEditor />} />
-        <Route path="/present/:id" element={<Present />} />
-        <Route path="/view" element={<SharedView />} />
-        <Route path="/designs" element={<Navigate to="/dashboard" replace />} />
-        <Route path="*" element={<NotFound />} />
-      </Routes>
+      <ContextActionsProvider>
+        <Routes>
+          <Route path="/" element={<Landing />} />
+          <Route path="/templates" element={<Templates />} />
+          <Route path="/dashboard" element={<Home />} />
+          <Route path="/projects" element={<ProjectsRoute />} />
+          <Route path="/editor/:id" element={<Editor />} />
+          <Route path="/videos" element={<Videos />} />
+          <Route path="/video" element={<Navigate to="/videos" replace />} />
+          <Route path="/video/:id" element={<VideoEditor />} />
+          <Route path="/photo" element={<PhotoEditor />} />
+          <Route path="/present/:id" element={<Present />} />
+          <Route path="/view" element={<SharedView />} />
+          <Route path="/designs" element={<Navigate to="/dashboard" replace />} />
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </ContextActionsProvider>
       <Analytics />
     </ToastProvider>
   );

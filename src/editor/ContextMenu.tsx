@@ -1,20 +1,46 @@
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { MenuSurface, type MenuPoint } from '../components/ContextActions';
 import { EditrimIcon, type EditrimIconName } from '../components/EditrimIcon';
 import type { EditorStore } from './useEditor';
-import type { Point } from '../lib/types';
+import type { El, Point } from '../lib/types';
 
-export type CanvasMenuState = {
+export type CanvasMenuState = MenuPoint & {
   kind: 'element' | 'page';
-  x: number;
-  y: number;
   elementId?: string;
   pagePoint?: Point;
 };
 
-type IconType = EditrimIconName;
+// Top-layer popovers escape the scrollable menu without breaking focus or
+// outside-click handling. Small screens use inline expansion instead.
+const supportsFlyout = () => window.innerWidth >= 820 && 'showPopover' in HTMLElement.prototype;
+
+function Submenu({ children, label }: { children: ReactNode; label: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const floating = supportsFlyout();
+  useLayoutEffect(() => {
+    const node = ref.current!;
+    if (!floating) return;
+    const trigger = node.previousElementSibling!;
+    const menu = node.closest('.cv-menu')!;
+    const position = () => {
+      const rect = trigger.getBoundingClientRect();
+      const x = rect.right + node.offsetWidth + 8 <= window.innerWidth ? rect.right : rect.left - node.offsetWidth;
+      node.style.left = Math.max(8, x) + 'px';
+      node.style.top = Math.max(8, Math.min(rect.top - 6, window.innerHeight - node.offsetHeight - 8)) + 'px';
+    };
+    node.showPopover();
+    position();
+    menu.addEventListener('scroll', position);
+    return () => {
+      menu.removeEventListener('scroll', position);
+      if (node.matches(':popover-open')) node.hidePopover();
+    };
+  }, [floating]);
+  return <div ref={ref} className="cv-menu-sub" popover={floating ? 'manual' : undefined} role="menu" aria-label={label}>{children}</div>;
+}
 
 function Row({
-  icon, label, shortcut, onClick, disabled, danger, submenu, active, onEnter,
+  icon, label, shortcut, onClick, disabled, danger, submenu, active,
 }: {
   icon: EditrimIconName;
   label: string;
@@ -24,14 +50,35 @@ function Row({
   danger?: boolean;
   submenu?: boolean;
   active?: boolean;
-  onEnter?: () => void;
 }) {
   return (
     <button
       className={`cv-menu-row ${active ? 'is-open' : ''} ${danger ? 'is-danger' : ''}`}
-      onClick={onClick}
+      onPointerEnter={e => {
+        if (submenu && !disabled && !active && e.pointerType === 'mouse' && supportsFlyout()) onClick();
+      }}
+      onClick={e => {
+        if (submenu && active && e.detail && supportsFlyout()) {
+          e.currentTarget.nextElementSibling?.querySelector<HTMLButtonElement>('button:enabled')?.focus();
+        } else onClick();
+      }}
       disabled={disabled}
-      onPointerEnter={onEnter}
+      type="button" role="menuitem" tabIndex={-1}
+      onKeyDown={e => {
+        if (e.key === 'ArrowRight' && submenu) {
+          e.preventDefault();
+          const button = e.currentTarget;
+          if (!active) onClick();
+          requestAnimationFrame(() => button.nextElementSibling?.querySelector<HTMLButtonElement>('button:enabled')?.focus());
+        } else if (e.key === 'ArrowLeft') {
+          const parent = e.currentTarget.closest('.cv-menu-sub')?.previousElementSibling;
+          if (parent instanceof HTMLButtonElement) {
+            e.preventDefault();
+            parent.click();
+            parent.focus();
+          }
+        }
+      }}
       aria-haspopup={submenu ? 'menu' : undefined}
       aria-expanded={submenu ? active : undefined}
     >
@@ -53,6 +100,7 @@ export function CanvasContextMenu({
   onPaste,
   onCopyStyle,
   onPasteStyle,
+  onRename,
   onCreateComponent,
   onComment,
   onApplyColors,
@@ -85,6 +133,7 @@ export function CanvasContextMenu({
   onPaste: (at?: Point) => void;
   onCopyStyle: (elementId?: string) => void;
   onPasteStyle: () => void;
+  onRename: (el: El) => void;
   onCreateComponent: () => void;
   onComment: () => void;
   onApplyColors: () => void;
@@ -110,26 +159,10 @@ export function CanvasContextMenu({
 }) {
   const [sub, setSub] = useState<'layer' | 'align' | 'lock' | null>(null);
 
-  useEffect(() => {
-    setSub(null);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [menu, onClose]);
-
-  const width = 302;
-  const left = Math.max(8, Math.min(menu.x, window.innerWidth - width - 10));
-  const estimatedHeight = menu.kind === 'page' ? 320 : 684;
-  const top = Math.max(8, Math.min(menu.y, window.innerHeight - estimatedHeight - 10));
-  const flip = left + width + 244 > window.innerWidth;
-  const won = () => {
-    onClose();
-  };
   const act = (fn: () => void) => () => {
+    onClose();
+    menu.target?.focus({ preventScroll: true });
     fn();
-    won();
   };
 
   const selected = store.selected;
@@ -140,20 +173,7 @@ export function CanvasContextMenu({
   const canEdit = selected.some(e => !e.locked);
 
   return (
-    <>
-      <div
-        className="cv-menu-backdrop"
-        onPointerDown={won}
-        onContextMenu={e => { e.preventDefault(); won(); }}
-      />
-      <div
-        className="cv-menu"
-        style={{ left, top }}
-        role="menu"
-        aria-label={menu.kind === 'element' ? 'Element menu' : 'Canvas menu'}
-        onContextMenu={e => e.preventDefault()}
-        onPointerDown={e => e.stopPropagation()}
-      >
+    <MenuSurface point={menu} label={menu.kind === 'element' ? 'Element menu' : 'Canvas menu'} onClose={onClose}>
         {menu.kind === 'page' ? (
           <>
             <Row icon="clipboard" label="Paste" shortcut="Ctrl+V" disabled={!hasClipboard} onClick={act(() => onPaste(menu.pagePoint))} />
@@ -179,6 +199,9 @@ export function CanvasContextMenu({
           </>
         ) : (
           <>
+            {selected.length === 1 && (
+              <Row icon="pencil" label="Rename layer" onClick={act(() => onRename(selected[0]))} disabled={allLocked} />
+            )}
             <Row icon="copy" label="Copy" shortcut="Ctrl+C" onClick={act(onCopy)} />
             <Row icon="paintbrush" label="Copy style" shortcut="Ctrl+Alt+C" onClick={act(() => onCopyStyle(menu.elementId))} />
             {styleLabel && <Row icon="paintbrush" label={`Paste ${styleLabel}`} shortcut="Ctrl+Alt+V" onClick={act(onPasteStyle)} />}
@@ -188,18 +211,17 @@ export function CanvasContextMenu({
 
             <div className="cv-menu-sep" />
 
-            <div className="cv-menu-subwrap" onPointerEnter={() => setSub('layer')}>
+            <div className="cv-menu-subwrap">
               <Row
                 icon="layers"
                 label="Layer"
                 submenu
                 active={sub === 'layer'}
-                onEnter={() => setSub('layer')}
                 onClick={() => setSub(sub === 'layer' ? null : 'layer')}
-                disabled={!canEdit}
+                disabled={!canEdit || locked.length > 0}
               />
               {sub === 'layer' && (
-                <div className={`cv-menu-sub ${flip ? 'is-flip' : ''}`} role="menu">
+                <Submenu label="Layer">
                   <Row icon="layerFront" label="Bring to front" shortcut="Ctrl+Alt+]" onClick={act(() => store.reorder('front'))} />
                   <Row icon="chevronUp" label="Bring forward" shortcut="Ctrl+]" onClick={act(() => store.reorder('forward'))} />
                   <Row icon="chevronDown" label="Send backward" shortcut="Ctrl+[" onClick={act(() => store.reorder('backward'))} />
@@ -210,62 +232,62 @@ export function CanvasContextMenu({
                       <Row icon="layers" label="Show layers" shortcut="Alt+1" onClick={act(onShowLayers)} />
                     </>
                   )}
-                </div>
+                </Submenu>
               )}
             </div>
 
-            <div className="cv-menu-subwrap" onPointerEnter={() => setSub('align')}>
+            <div className="cv-menu-subwrap">
               <Row
                 icon="alignCenter"
                 label="Align to page"
                 submenu
                 active={sub === 'align'}
-                onEnter={() => setSub('align')}
                 onClick={() => setSub(sub === 'align' ? null : 'align')}
-                disabled={!canEdit}
+                disabled={!canEdit || locked.length > 0}
               />
               {sub === 'align' && (
-                <div className={`cv-menu-sub ${flip ? 'is-flip' : ''}`} role="menu">
+                <Submenu label="Align to page">
                   <Row icon="alignLeft" label="Align left" onClick={act(() => store.align('left', 'page'))} />
                   <Row icon="alignCenter" label="Center horizontally" onClick={act(() => store.align('hcenter', 'page'))} />
                   <Row icon="alignRight" label="Align right" onClick={act(() => store.align('right', 'page'))} />
                   <Row icon="alignTop" label="Align top" onClick={act(() => store.align('top', 'page'))} />
                   <Row icon="alignMiddle" label="Center vertically" onClick={act(() => store.align('vcenter', 'page'))} />
                   <Row icon="alignBottom" label="Align bottom" onClick={act(() => store.align('bottom', 'page'))} />
-                </div>
+                </Submenu>
               )}
             </div>
 
             <div className="cv-menu-sep" />
 
             {anyGrouped ? (
-              <Row icon="ungroup" label="Ungroup" shortcut="Ctrl+Shift+G" onClick={act(store.ungroupSelected)} />
+              <Row icon="ungroup" label="Ungroup" disabled={locked.length > 0} shortcut="Ctrl+Shift+G" onClick={act(store.ungroupSelected)} />
             ) : (
-              <Row icon="group" label="Group" shortcut="Ctrl+G" onClick={act(store.groupSelected)} disabled={selected.length < 2} />
+              <Row icon="group" label="Group" shortcut="Ctrl+G" onClick={act(store.groupSelected)} disabled={selected.length < 2 || locked.length > 0} />
             )}
             {selected.length === 2 && (
               <Row icon="arrowRight" label="Connect elements" onClick={act(onConnect)} />
             )}
+            <Row icon={selected.some(el => !el.hidden) ? 'eyeOff' : 'eye'}
+              label={selected.some(el => !el.hidden) ? 'Hide selection' : 'Show selection'} onClick={act(store.toggleHidden)} />
             <Row icon="component" label="Create component" shortcut="Ctrl+Alt+K" onClick={act(onCreateComponent)} />
             <Row icon="comment" label="Comment" shortcut="Ctrl+Alt+N" onClick={act(onComment)} />
 
-            <div className="cv-menu-subwrap" onPointerEnter={() => setSub('lock')}>
+            <div className="cv-menu-subwrap">
               <Row
                 icon="lock"
                 label="Lock"
                 submenu
                 active={sub === 'lock'}
-                onEnter={() => setSub('lock')}
                 onClick={() => setSub(sub === 'lock' ? null : 'lock')}
               />
               {sub === 'lock' && (
-                <div className={`cv-menu-sub ${flip ? 'is-flip' : ''}`} role="menu">
+                <Submenu label="Lock">
                   <Row icon="lock" label="Lock selection" onClick={act(() => store.setLocked(true))} disabled={allLocked} />
                   <Row icon="unlock" label="Unlock selection" onClick={act(() => store.setLocked(false))} disabled={locked.length === 0} />
                   <div className="cv-menu-sep" />
                   <Row icon="lock" label="Lock all on page" onClick={act(() => store.lockAllOnPage(true))} />
                   <Row icon="unlock" label="Unlock all on page" onClick={act(() => store.lockAllOnPage(false))} />
-                </div>
+                </Submenu>
               )}
             </div>
 
@@ -289,7 +311,6 @@ export function CanvasContextMenu({
             />
           </>
         )}
-      </div>
-    </>
+    </MenuSurface>
   );
 }

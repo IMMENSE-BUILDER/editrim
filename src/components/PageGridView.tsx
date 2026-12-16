@@ -1,3 +1,4 @@
+import { useContextActions, type MenuItems } from './ContextActions';
 import { useState } from 'react';
 import { GlassButton } from '@/components/liquid-glass';
 import { EditrimIcon } from './EditrimIcon';
@@ -8,16 +9,20 @@ export function PageGridView({
   open,
   onClose,
   store,
+  pageActions,
 }: {
   open: boolean;
   onClose: () => void;
   store: EditorStore;
+  pageActions: (i: number) => MenuItems;
 }) {
-  const [picked, setPicked] = useState<string[]>([]);
+  const actions = useContextActions();
+  const [selection, setPicked] = useState<string[]>([]);
   if (!open) return null;
 
   const { design } = store;
   const pages = design.pages;
+  const picked = selection.filter(id => pages.some(p => p.id === id));
   const allPicked = pages.length > 0 && picked.length === pages.length;
 
   const togglePick = (id: string) => {
@@ -90,9 +95,17 @@ export function PageGridView({
           const isCurrent = i === store.activePage;
           const isPicked = picked.includes(p.id);
           return (
-            <div key={p.id} className={`ed-grid-card ${isCurrent ? 'is-active' : ''} ${p.hidden ? 'is-hidden' : ''} ${isPicked ? 'is-picked' : ''}`}>
+            <div key={p.id} {...actions(p.name, () => pageActions(i))} className={`ed-grid-card ${isCurrent ? 'is-active' : ''} ${p.hidden ? 'is-hidden' : ''} ${isPicked ? 'is-picked' : ''}`}>
               <div
-                className="ed-grid-thumb"
+                className="ed-grid-thumb" role="button" tabIndex={0} aria-label={`Open ${p.name}`}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    store.setActivePage(i);
+                    onClose();
+                  }
+                }}
                 onClick={() => {
                   store.setActivePage(i);
                   onClose();
