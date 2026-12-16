@@ -233,6 +233,7 @@ export function Inspector({ store, brand, tabOverride, onEditText, onCropImage, 
                 onChange={e => store.updatePage(p => ({ ...p, transition: e.target.value as Page['transition'] }))}
               >
                 <option value="none">None</option>
+                <option value="morph">Match &amp; Move</option>
                 <option value="fade">Fade</option>
                 <option value="slide">Slide</option>
                 <option value="zoom">Zoom</option>

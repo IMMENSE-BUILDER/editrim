@@ -35,10 +35,35 @@ function rgb(hex: string): [number, number, number] {
   return [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
 }
 
+function luminance(hex: string): number {
+  const [r, g, b] = rgb(hex).map(v => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+export function wcagRatio(hexA: string, hexB: string): number {
+  const la = luminance(hexA);
+  const lb = luminance(hexB);
+  const hi = Math.max(la, lb);
+  const lo = Math.min(la, lb);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
 export function contrastColor(hex: string): string {
-  const [r, g, b] = rgb(hex);
-  const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-  return luminance > 0.58 ? '#12110e' : '#f8f4ec';
+  return luminance(hex) > 0.34 ? '#14130F' : '#FAF8F3';
+}
+
+export function pickReadableInk(bgHex: string, candidates: string[]): string {
+  const normalized = candidates
+    .map(c => normalizeColor(c))
+    .filter((c): c is string => Boolean(c));
+  const bestCandidate = [...normalized].sort((a, b) => wcagRatio(b, bgHex) - wcagRatio(a, bgHex))[0];
+  if (bestCandidate && wcagRatio(bestCandidate, bgHex) >= 4.5) return bestCandidate;
+  const darkInk = '#14130F';
+  const lightInk = '#FAF8F3';
+  return wcagRatio(darkInk, bgHex) >= wcagRatio(lightInk, bgHex) ? darkInk : lightInk;
 }
 
 function distance(a: string, b: string) {
@@ -132,31 +157,84 @@ export async function paletteFromElements(elements: El[]): Promise<string[]> {
   return palette.slice(0, 6);
 }
 
-/** Recolour the page with the extracted palette. Photos are never repainted. */
-export function applyPaletteToPage(page: Page, palette: string[]): Page {
-  const colors = palette.length ? palette : ['#2440f0', '#f4f1ea'];
-  const primary = colors[0];
-  const ink = contrastColor(primary);
-  let accent = 0;
-  const nextAccent = () => colors[(accent++) % colors.length];
+/**
+ * Recolour the page with semantic contrast roles, supporting `variant` shuffling.
+ * Photos are never repainted and locked elements are preserved.
+ */
+export function applyPaletteToPage(page: Page, palette: string[], variant = 0): Page {
+  const clean = palette
+    .map(c => normalizeColor(c))
+    .filter((c, i, all): c is string => Boolean(c) && all.indexOf(c) === i);
+  const base = clean.length ? clean : ['#2440f0', '#f4f1ea', '#14130f', '#d8f55a'];
+  const rot = ((variant % base.length) + base.length) % base.length;
+  const rotated = [...base.slice(rot), ...base.slice(0, rot)];
+
+  const bgColor = rotated[0];
+  const surfaceColor = rotated[1] ?? rotated[0];
+  const accents = rotated.slice(1).filter(c => c !== bgColor);
+  const pool = accents.length ? accents : [contrastColor(bgColor)];
+
+  const totalCanvas = page.elements.reduce((m, e) => Math.max(m, (e.x + e.w) * (e.y + e.h)), 1);
+  let accentIdx = 0;
+  const nextAccent = () => pool[(accentIdx++) % pool.length];
+
+  // Track updated shape fills so text sitting inside cards gets contrast against that card's new fill.
+  const shapeFillById = new Map<string, string>();
+  const intermediate = page.elements.map(el => {
+    if (el.locked) {
+      if (el.type === 'shape' && el.fill.kind === 'solid') {
+        const hex = normalizeColor(el.fill.color);
+        if (hex) shapeFillById.set(el.id, hex);
+      }
+      return el;
+    }
+    if (el.type === 'shape') {
+      const areaRatio = (el.w * el.h) / totalCanvas;
+      const fillHex = areaRatio > 0.18 && surfaceColor !== bgColor ? surfaceColor : nextAccent();
+      const fill = el.fill.kind === 'none' ? el.fill : { kind: 'solid' as const, color: fillHex };
+      if (el.fill.kind !== 'none') shapeFillById.set(el.id, fillHex);
+      const stroke = el.stroke && el.stroke !== 'transparent' ? pickReadableInk(bgColor, pool) : el.stroke;
+      return { ...el, fill, stroke };
+    }
+    if (el.type === 'icon') {
+      const color = pickReadableInk(bgColor, pool);
+      return { ...el, color };
+    }
+    if (el.type === 'chart') {
+      return {
+        ...el,
+        colors: pool,
+        textColor: pickReadableInk(bgColor, [contrastColor(bgColor)]),
+      };
+    }
+    return el;
+  });
+
+  const elements = intermediate.map((el, idx) => {
+    if (el.locked || el.type !== 'text') return el;
+    let backdrop = bgColor;
+    if (el.background?.kind === 'solid') {
+      const badgeBg = normalizeColor(el.background.color);
+      if (badgeBg) backdrop = badgeBg;
+    } else {
+      const cx = el.x + el.w / 2;
+      const cy = el.y + el.h / 2;
+      for (let j = idx - 1; j >= 0; j--) {
+        const behind = intermediate[j];
+        if (behind.hidden || behind.type !== 'shape' || behind.shape === 'line' || behind.fill.kind === 'none') continue;
+        if (cx >= behind.x && cx <= behind.x + behind.w && cy >= behind.y && cy <= behind.y + behind.h) {
+          backdrop = shapeFillById.get(behind.id) ?? backdrop;
+          break;
+        }
+      }
+    }
+    const accentCandidates = el.fontSize >= 28 ? [...pool, contrastColor(backdrop)] : [contrastColor(backdrop)];
+    return { ...el, color: pickReadableInk(backdrop, accentCandidates) };
+  });
 
   return {
     ...page,
-    background: { kind: 'solid', color: primary },
-    elements: page.elements.map(el => {
-      if (el.locked) return el;
-      if (el.type === 'text') {
-        return { ...el, color: ink };
-      }
-      if (el.type === 'shape') {
-        const fill = el.fill.kind === 'none' ? el.fill : { kind: 'solid' as const, color: nextAccent() };
-        const stroke = el.stroke && el.stroke !== 'transparent' ? nextAccent() : el.stroke;
-        return { ...el, fill, stroke };
-      }
-      if (el.type === 'icon') {
-        return { ...el, color: nextAccent() };
-      }
-      return el;
-    }),
+    background: { kind: 'solid', color: bgColor },
+    elements,
   };
 }

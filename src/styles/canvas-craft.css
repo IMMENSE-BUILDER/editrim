@@ -47,26 +47,26 @@
 
 /* ------------------------------------------------------------ floating quickbar
    Compact on-canvas toolbar anchored clear of the rotate handle & handles. */
-.cv-quickbar {
+.cv-quickbar-wrap {
   position: fixed;
   z-index: 315;
   transform: translate(-50%, -100%);
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 4px 5px;
-  max-width: calc(100vw - 24px);
-  border-radius: 999px;
-  background: var(--card);
-  border: 1px solid var(--line-strong);
-  box-shadow: 0 8px 24px rgba(15, 20, 35, 0.16), 0 1px 3px rgba(15, 20, 35, 0.08);
-  color: var(--ink);
-  user-select: none;
+  overflow: visible;
   animation: cv-qb-in 0.12s ease-out;
 }
 
-.cv-quickbar.is-below {
+.cv-quickbar-wrap.is-below {
   transform: translate(-50%, 0);
+}
+
+.cv-quickbar {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  max-width: calc(100vw - 24px);
+  color: var(--ink);
+  user-select: none;
 }
 
 @keyframes cv-qb-in {
@@ -1271,4 +1271,330 @@
 .ed-tl-add:hover {
   border-color: var(--cobalt);
   color: var(--cobalt);
+}
+
+
+/* ============================================================
+   Smart Design Checker
+   ============================================================ */
+.ed-btn-checker {
+  position: relative;
+}
+
+.ed-checker-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 99px;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+  color: #fff;
+  pointer-events: none;
+}
+
+.ed-checker-badge.is-critical {
+  background: #e13b30;
+}
+
+.ed-checker-badge.is-warning {
+  background: #d98218;
+}
+
+.ed-checker-drawer {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  z-index: 62;
+  width: min(338px, calc(100vw - 24px));
+  max-height: calc(100% - 88px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  color: var(--ink);
+  box-shadow: 0 22px 48px rgba(15, 20, 35, 0.22);
+}
+
+.ed-checker-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.ed-checker-score {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+
+.ed-checker-score svg {
+  position: absolute;
+  inset: 0;
+}
+
+.ed-checker-track {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 3.4;
+}
+
+.ed-checker-ring {
+  fill: none;
+  stroke-width: 3.6;
+  stroke-linecap: round;
+  transition: stroke-dasharray 260ms ease;
+}
+
+.ed-checker-score.is-good .ed-checker-ring {
+  stroke: #18a96b;
+}
+
+.ed-checker-score.is-warn .ed-checker-ring {
+  stroke: #e6921c;
+}
+
+.ed-checker-score.is-bad .ed-checker-ring {
+  stroke: #e13b30;
+}
+
+.ed-checker-score strong {
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.ed-checker-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.ed-checker-meta h3 {
+  font-size: 13.5px;
+  font-weight: 700;
+  margin: 0;
+}
+
+.ed-checker-meta p {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.ed-checker-close {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.ed-checker-close:hover {
+  background: rgba(128, 128, 128, 0.14);
+  color: var(--ink);
+}
+
+.ed-checker-scope {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(128, 128, 128, 0.12);
+}
+
+.ed-checker-scope button {
+  height: 26px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.ed-checker-scope button.is-active {
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 1px 4px rgba(15, 20, 35, 0.1);
+}
+
+.ed-checker-fixall {
+  width: 100%;
+  justify-content: center;
+}
+
+.ed-checker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.ed-checker-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 20px 10px;
+}
+
+.ed-checker-ok {
+  width: 36px;
+  height: 36px;
+  border-radius: 99px;
+  display: grid;
+  place-items: center;
+  background: rgba(24, 169, 107, 0.16);
+  color: #18a96b;
+}
+
+.ed-checker-empty strong {
+  font-size: 13px;
+}
+
+.ed-checker-empty p {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin: 0;
+}
+
+.ed-checker-item {
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ed-checker-item-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+}
+
+.ed-checker-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  flex: none;
+}
+
+.ed-checker-dot.is-critical {
+  background: #e13b30;
+}
+
+.ed-checker-dot.is-warning {
+  background: #e6921c;
+}
+
+.ed-checker-dot.is-tip {
+  background: #2440f0;
+}
+
+.ed-checker-page-tag {
+  margin-left: auto;
+  font-size: 10px;
+  color: var(--muted);
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: rgba(128, 128, 128, 0.12);
+}
+
+.ed-checker-item p {
+  margin: 0;
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.ed-checker-item-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.ed-checker-btn {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  background: transparent;
+  cursor: pointer;
+}
+
+.ed-checker-btn:hover {
+  background: rgba(128, 128, 128, 0.12);
+}
+
+.ed-checker-btn.is-primary {
+  background: #2440f0;
+  border-color: #2440f0;
+  color: #fff;
+}
+
+.ed-checker-btn.is-primary:hover {
+  background: #1a33cc;
+}
+
+
+.style-preset-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.style-action-btn {
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.style-action-btn:hover {
+  border-color: var(--cobalt);
+}
+
+.style-preset-card.is-active {
+  border-color: var(--cobalt);
+  box-shadow: 0 0 0 1px var(--cobalt);
+}
+
+.style-preset-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.style-apply-all {
+  margin-top: 10px;
+  width: 100%;
+  justify-content: center;
 }

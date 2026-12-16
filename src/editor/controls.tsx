@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { GlassButton, GlassTabs } from '@/components/liquid-glass';
 import { RangeSlider } from '@/components/liquid-glass/controls/RangeSlider';
 import { Switch } from '@/components/liquid-glass/controls/Switch';
@@ -8,6 +9,7 @@ import { EditrimIcon } from '../components/EditrimIcon';
 import type { Paint, Shadow } from '../lib/types';
 import { FONTS } from '../lib/fonts';
 import { SWATCHES } from '../lib/palettes';
+import { colorHarmonies, getColorContext, pushRecentColor, subscribeColorContext } from '../lib/colorHarmony';
 import { clamp, round } from '../lib/utils';
 
 export function InspectorSection({
@@ -226,7 +228,10 @@ export function ColorField({
 }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState({ left: 0, top: 0 });
+  const [harmonyMode, setHarmonyMode] = useState<'shades' | 'analogous' | 'complementary' | 'triadic'>('shades');
+  const [, setCtxVersion] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [hex, setHex] = useState(value.toUpperCase());
 
@@ -236,30 +241,59 @@ export function ColorField({
 
   useEffect(() => {
     if (!open) return;
+    const unsub = subscribeColorContext(() => setCtxVersion(v => v + 1));
     const onDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node | null;
+      if (target && (ref.current?.contains(target) || popRef.current?.contains(target))) return;
+      setOpen(false);
     };
-    const onMove = () => setOpen(false);
+    const onScroll = (e: Event) => {
+      if (e.target instanceof Node && popRef.current?.contains(e.target)) return;
+      setOpen(false);
+    };
+    const onResize = () => setOpen(false);
     document.addEventListener('mousedown', onDown);
-    window.addEventListener('scroll', onMove, true);
-    window.addEventListener('resize', onMove);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', onResize);
     return () => {
+      unsub();
       document.removeEventListener('mousedown', onDown);
-      window.removeEventListener('scroll', onMove, true);
-      window.removeEventListener('resize', onMove);
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onResize);
     };
   }, [open]);
 
   const normalized = /^#[0-9a-f]{6}$/i.test(value) ? value : '#000000';
+  const hasEyeDropper = typeof window !== 'undefined' && 'EyeDropper' in window;
+  const ctx = open ? getColorContext() : { documentColors: [], brandColors: [], recentColors: [] };
+  const harmonies = open ? colorHarmonies(normalized) : null;
+
+  const commitColor = (c: string) => {
+    if (c !== 'transparent') pushRecentColor(c);
+    onChange(c);
+  };
+
+  const pickWithEyedropper = async () => {
+    try {
+      const Ctor = (window as unknown as { EyeDropper?: new () => { open: () => Promise<{ sRGBHex: string }> } }).EyeDropper;
+      if (!Ctor) return;
+      const result = await new Ctor().open();
+      if (result?.sRGBHex) commitColor(result.sRGBHex);
+    } catch {
+      // User cancelled eyedropper (Esc)
+    }
+  };
 
   const openPopover = () => {
     const r = triggerRef.current?.getBoundingClientRect();
     if (!r) return;
-    const width = 224;
-    const height = 250;
+    const width = 252;
+    const height = 410;
     const left = Math.max(8, Math.min(window.innerWidth - width - 8, r.left - 8));
     let top = r.bottom + 5;
-    if (top + height > window.innerHeight - 8) top = Math.max(8, r.top - height - 5);
+    if (top + height > window.innerHeight - 8) {
+      top = Math.max(8, Math.min(window.innerHeight - height - 8, r.top - height - 5));
+    }
     setPos({ left, top });
     setOpen(v => !v);
   };
@@ -272,11 +306,11 @@ export function ColorField({
         <span className="color-hex-text">{value === 'transparent' ? 'None' : hex}</span>
         <EditrimIcon name="chevronDown" size={13} />
       </button>
-      {open && (
-        <div className="color-pop" style={{ position: 'fixed', left: pos.left, top: pos.top }}>
+      {open && typeof document !== 'undefined' && createPortal(
+        <div ref={popRef} className="color-pop" style={{ position: 'fixed', left: pos.left, top: pos.top, width: 252, zIndex: 9000 }}>
           <div className="color-pop-top">
-            <label className="color-native" style={{ background: normalized }}>
-              <input type="color" value={normalized} onChange={e => onChange(e.target.value)} aria-label="Pick colour" />
+            <label className="color-native" style={{ background: normalized }} title="Custom colour spectrum">
+              <input type="color" value={normalized} onChange={e => commitColor(e.target.value)} aria-label="Pick colour" />
             </label>
             <div className="color-hex-input">
               <span>#</span>
@@ -285,29 +319,144 @@ export function ColorField({
                 onChange={e => {
                   const v = e.target.value.replace(/[^0-9a-f]/gi, '').slice(0, 6);
                   setHex(`#${v.toUpperCase()}`);
-                  if (v.length === 6) onChange(`#${v}`);
+                  if (v.length === 6) commitColor(`#${v}`);
                 }}
                 aria-label="Hex colour"
               />
             </div>
+            {hasEyeDropper && (
+              <button
+                type="button"
+                className="color-eyedropper"
+                onClick={() => { void pickWithEyedropper(); }}
+                title="Pick colour from screen (Eyedropper)"
+                aria-label="Eyedropper"
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="m2 22 1-1h3l9-9" />
+                  <path d="M3 21v-3l9-9" />
+                  <path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z" />
+                </svg>
+              </button>
+            )}
             {allowNone && (
-              <button className="color-none" onClick={() => { onChange('transparent'); setOpen(false); }}>
+              <button type="button" className="color-none" onClick={() => { commitColor('transparent'); setOpen(false); }}>
                 None
               </button>
             )}
           </div>
-          <div className="color-swatches">
-            {SWATCHES.map(c => (
-              <button
-                key={c}
-                style={{ background: c }}
-                className={value.toLowerCase() === c.toLowerCase() ? 'active' : ''}
-                onClick={() => onChange(c)}
-                aria-label={c}
-              />
-            ))}
+
+          {ctx.documentColors.length > 0 && (
+            <div className="color-pop-group">
+              <span className="color-pop-label">Document colours</span>
+              <div className="color-swatches is-compact">
+                {ctx.documentColors.map(c => (
+                  <button
+                    key={`doc-${c}`}
+                    type="button"
+                    style={{ background: c }}
+                    className={value.toLowerCase() === c.toLowerCase() ? 'active' : ''}
+                    onClick={() => commitColor(c)}
+                    title={c.toUpperCase()}
+                    aria-label={`Document colour ${c}`}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+
+          {ctx.brandColors.length > 0 && (
+            <div className="color-pop-group">
+              <span className="color-pop-label">Brand kit</span>
+              <div className="color-swatches is-compact">
+                {ctx.brandColors.map(c => (
+                  <button
+                    key={`brand-${c}`}
+                    type="button"
+                    style={{ background: c }}
+                    className={value.toLowerCase() === c.toLowerCase() ? 'active' : ''}
+                    onClick={() => commitColor(c)}
+                    title={c.toUpperCase()}
+                    aria-label={`Brand colour ${c}`}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+
+          {ctx.recentColors.length > 0 && (
+            <div className="color-pop-group">
+              <span className="color-pop-label">Recent</span>
+              <div className="color-swatches is-compact">
+                {ctx.recentColors.map(c => (
+                  <button
+                    key={`rec-${c}`}
+                    type="button"
+                    style={{ background: c }}
+                    className={value.toLowerCase() === c.toLowerCase() ? 'active' : ''}
+                    onClick={() => commitColor(c)}
+                    title={c.toUpperCase()}
+                    aria-label={`Recent colour ${c}`}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+
+          {harmonies && (
+            <div className="color-pop-group">
+              <div className="color-harmony-tabs" role="tablist" aria-label="Colour harmonies">
+                {([
+                  ['shades', 'Shades'],
+                  ['analogous', 'Analog'],
+                  ['complementary', 'Comp'],
+                  ['triadic', 'Triad'],
+                ] as const).map(([key, txt]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={harmonyMode === key}
+                    className={harmonyMode === key ? 'is-active' : ''}
+                    onClick={() => setHarmonyMode(key)}
+                  >
+                    {txt}
+                  </button>
+                ))}
+              </div>
+              <div className="color-harmony-row">
+                {harmonies[harmonyMode].map((c, idx) => (
+                  <button
+                    key={`harm-${harmonyMode}-${idx}-${c}`}
+                    type="button"
+                    style={{ background: c }}
+                    className={value.toLowerCase() === c.toLowerCase() ? 'active' : ''}
+                    onClick={() => commitColor(c)}
+                    title={c.toUpperCase()}
+                    aria-label={`Harmony colour ${c}`}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="color-pop-group">
+            <span className="color-pop-label">Default swatches</span>
+            <div className="color-swatches">
+              {SWATCHES.map(c => (
+                <button
+                  key={c}
+                  type="button"
+                  style={{ background: c }}
+                  className={value.toLowerCase() === c.toLowerCase() ? 'active' : ''}
+                  onClick={() => commitColor(c)}
+                  aria-label={c}
+                />
+              ))}
+            </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
@@ -318,21 +467,28 @@ export function FontField({ value, onChange }: { value: string; onChange: (f: st
   const [q, setQ] = useState('');
   const [pos, setPos] = useState({ left: 0, top: 0 });
   const ref = useRef<HTMLDivElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node | null;
+      if (target && (ref.current?.contains(target) || popRef.current?.contains(target))) return;
+      setOpen(false);
     };
-    const onMove = () => setOpen(false);
+    const onScroll = (e: Event) => {
+      if (e.target instanceof Node && popRef.current?.contains(e.target)) return;
+      setOpen(false);
+    };
+    const onResize = () => setOpen(false);
     document.addEventListener('mousedown', onDown);
-    window.addEventListener('scroll', onMove, true);
-    window.addEventListener('resize', onMove);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', onResize);
     return () => {
       document.removeEventListener('mousedown', onDown);
-      window.removeEventListener('scroll', onMove, true);
-      window.removeEventListener('resize', onMove);
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onResize);
     };
   }, [open]);
 
@@ -357,8 +513,8 @@ export function FontField({ value, onChange }: { value: string; onChange: (f: st
         <span className="font-trigger-name">{value}</span>
         <EditrimIcon name="chevronDown" size={13} />
       </button>
-      {open && (
-        <div className="font-pop" style={{ position: 'fixed', left: pos.left, top: pos.top }}>
+      {open && typeof document !== 'undefined' && createPortal(
+        <div ref={popRef} className="font-pop" style={{ position: 'fixed', left: pos.left, top: pos.top, zIndex: 9000 }}>
           <div className="font-search">
             <EditrimIcon name="search" size={13} />
             <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search fonts" autoFocus />
@@ -377,7 +533,8 @@ export function FontField({ value, onChange }: { value: string; onChange: (f: st
             ))}
             {list.length === 0 && <div className="font-empty">No fonts found</div>}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

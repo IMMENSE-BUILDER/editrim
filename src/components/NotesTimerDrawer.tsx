@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { GlassButton, GlassCard } from '@/components/liquid-glass';
 import { EditrimIcon } from './EditrimIcon';
 import type { EditorStore } from '../editor/useEditor';
 import { downloadBlob, safeFilename } from '../lib/utils';
@@ -57,12 +58,12 @@ export function SpeakerNotesDrawer({
           </span>
         </div>
         <div className="ed-notes-actions">
-          <button type="button" className="ed-notes-btn" onClick={generateDraft} title="Draft notes from slide text">
-            <EditrimIcon name="spark" size={13} /> Generate notes
-          </button>
-          <button type="button" className="ed-notes-btn" onClick={downloadNotes} title="Download all notes as .txt">
-            <EditrimIcon name="download" size={13} /> Download
-          </button>
+          <GlassButton material="clear" size="sm" pull={false} className="ed-notes-btn !h-7 !px-2.5 !text-xs" icon={<EditrimIcon name="spark" size={13} />} iconPosition="start" onClick={generateDraft} title="Draft notes from slide text">
+            Generate notes
+          </GlassButton>
+          <GlassButton material="clear" size="sm" pull={false} className="ed-notes-btn !h-7 !px-2.5 !text-xs" icon={<EditrimIcon name="download" size={13} />} iconPosition="start" onClick={downloadNotes} title="Download all notes as .txt">
+            Download
+          </GlassButton>
           <button type="button" className="ed-notes-close" onClick={onClose} aria-label="Close speaker notes">
             <EditrimIcon name="close" size={14} />
           </button>
@@ -122,7 +123,7 @@ export function CountdownTimerWidget({
   };
 
   return (
-    <div className={`ed-timer-widget ${remaining === 0 ? 'is-done' : ''}`} role="dialog" aria-label="Countdown timer" onPointerDown={e => e.stopPropagation()}>
+    <GlassCard blur={8} tint={0.82} className={`ed-timer-widget rounded-full ${remaining === 0 ? 'is-done' : ''}`} role="dialog" aria-label="Countdown timer" onPointerDown={e => e.stopPropagation()}>
       <div className="ed-timer-ring" style={{ ['--timer-pct' as string]: `${pct}%` }}>
         <span>{mm}:{ss}</span>
       </div>
@@ -147,6 +148,6 @@ export function CountdownTimerWidget({
           <EditrimIcon name="close" size={12} />
         </button>
       </div>
-    </div>
+    </GlassCard>
   );
 }

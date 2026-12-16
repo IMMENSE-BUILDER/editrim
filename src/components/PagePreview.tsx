@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { DesignSize, El, Page } from '../lib/types';
 import { animState } from '../lib/animation';
+import { buildMorphPlan } from '../lib/morph';
 import { safeHref } from '../lib/safeUrl';
 import { ElementView, PageBackground } from './ElementView';
 
@@ -12,6 +13,7 @@ export function PagePreview({
   time,
   interactiveLinks,
   onNavigatePage,
+  morphFrom,
 }: {
   page: Page;
   size: DesignSize;
@@ -20,21 +22,32 @@ export function PagePreview({
   time?: number;
   interactiveLinks?: boolean;
   onNavigatePage?: (pageId: string) => void;
+  morphFrom?: Page | null;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
 
   useEffect(() => {
-    if (!ref.current) return;
+    const node = ref.current;
+    if (!node) return;
+    if (node.clientWidth > 0) setWidth(node.clientWidth);
     const ro = new ResizeObserver(entries => {
       const w = entries[0]?.contentRect.width ?? 0;
       setWidth(w);
     });
-    ro.observe(ref.current);
+    ro.observe(node);
     return () => ro.disconnect();
   }, []);
 
   const scale = width ? width / size.width : 0;
+
+  const morphPlan = useMemo(() => {
+    if (!morphFrom || morphFrom.id === page.id) return null;
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      return null;
+    }
+    return buildMorphPlan(morphFrom, page);
+  }, [morphFrom, page]);
 
   return (
     <div
@@ -50,6 +63,9 @@ export function PagePreview({
           style={{ width: size.width, height: size.height, transform: `scale(${scale})` }}
         >
           <PageBackground bg={page.background} />
+          {morphPlan && morphPlan.exited.map(ex => (
+            <ExitingElement key={`exit-${morphFrom?.id}-${page.id}-${ex.id}`} el={ex} page={morphFrom!} />
+          ))}
           {page.elements.map(el => (
             <PreviewElement
               key={el.id}
@@ -58,10 +74,45 @@ export function PagePreview({
               time={time}
               interactiveLinks={interactiveLinks}
               onNavigatePage={onNavigatePage}
+              morphPrev={morphPlan?.matched.get(el.id)}
+              morphEntered={morphPlan ? morphPlan.entered.has(el.id) : false}
+              morphEpoch={morphFrom?.id}
             />
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+function ExitingElement({ el, page }: { el: El; page: Page }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!node || typeof node.animate !== 'function') return;
+    const anim = node.animate(
+      [
+        { opacity: el.opacity ?? 1, transform: `rotate(${el.rotation}deg) scale(1)` },
+        { opacity: 0, transform: `rotate(${el.rotation}deg) scale(0.95)` },
+      ],
+      { duration: 300, easing: 'cubic-bezier(0.32, 0, 0.67, 1)', fill: 'forwards' },
+    );
+    return () => anim.cancel();
+  }, [el.opacity, el.rotation]);
+
+  return (
+    <div
+      ref={ref}
+      style={{
+        position: 'absolute',
+        left: el.x,
+        top: el.y,
+        width: el.w,
+        height: el.h,
+        pointerEvents: 'none',
+      }}
+    >
+      <ElementView el={el} page={page} />
     </div>
   );
 }
@@ -72,13 +123,68 @@ function PreviewElement({
   time,
   interactiveLinks,
   onNavigatePage,
+  morphPrev,
+  morphEntered,
+  morphEpoch,
 }: {
   el: El;
   page: Page;
   time?: number;
   interactiveLinks?: boolean;
   onNavigatePage?: (pageId: string) => void;
+  morphPrev?: El;
+  morphEntered?: boolean;
+  morphEpoch?: string;
 }) {
+  const elRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const node = elRef.current;
+    if (!node || !morphEpoch || typeof node.animate !== 'function') return;
+    if (morphPrev) {
+      const prevCx = morphPrev.x + morphPrev.w / 2;
+      const prevCy = morphPrev.y + morphPrev.h / 2;
+      const nextCx = el.x + el.w / 2;
+      const nextCy = el.y + el.h / 2;
+      const dx = prevCx - nextCx;
+      const dy = prevCy - nextCy;
+      const sx = morphPrev.w / Math.max(1, el.w);
+      const sy = morphPrev.h / Math.max(1, el.h);
+      const anim = node.animate(
+        [
+          {
+            transform: `translate3d(${dx}px, ${dy}px, 0) rotate(${morphPrev.rotation}deg) scale(${sx}, ${sy})`,
+            opacity: morphPrev.opacity ?? 1,
+          },
+          {
+            transform: `translate3d(0px, 0px, 0) rotate(${el.rotation}deg) scale(1, 1)`,
+            opacity: el.opacity ?? 1,
+          },
+        ],
+        {
+          duration: 580,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        },
+      );
+      return () => anim.cancel();
+    }
+    if (morphEntered) {
+      const anim = node.animate(
+        [
+          { opacity: 0, transform: `rotate(${el.rotation}deg) scale(0.95)` },
+          { opacity: el.opacity ?? 1, transform: `rotate(${el.rotation}deg) scale(1)` },
+        ],
+        {
+          duration: 420,
+          delay: 110,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          fill: 'backwards',
+        },
+      );
+      return () => anim.cancel();
+    }
+  }, [morphEpoch, morphPrev, morphEntered, el.x, el.y, el.w, el.h, el.rotation, el.opacity]);
+
   if (el.hidden) return null;
   const a = time !== undefined ? animState(el, time, page.duration ?? 5) : null;
   const renderedEl: El =
@@ -99,6 +205,7 @@ function PreviewElement({
 
   return (
     <div
+      ref={elRef}
       style={{
         position: 'absolute',
         left: el.x,

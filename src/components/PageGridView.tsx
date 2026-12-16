@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { GlassButton } from '@/components/liquid-glass';
 import { EditrimIcon } from './EditrimIcon';
 import { PagePreview } from './PagePreview';
 import type { EditorStore } from '../editor/useEditor';
@@ -47,34 +48,40 @@ export function PageGridView({
           <span>{pages.length} {pages.length === 1 ? 'page' : 'pages'}</span>
         </div>
         <div className="ed-grid-actions">
-          <button
-            type="button"
+          <GlassButton
+            material="clear"
+            size="sm"
+            pull={false}
             className="ed-grid-btn"
             onClick={() => setPicked(allPicked ? [] : pages.map(p => p.id))}
           >
             {allPicked ? 'Clear selection' : 'Select all'}
-          </button>
+          </GlassButton>
           {picked.length > 0 && (
             <>
-              <button type="button" className="ed-grid-btn" onClick={toggleHidePicked}>
-                <EditrimIcon name="eyeOff" size={13} /> Hide / Show ({picked.length})
-              </button>
-              <button
-                type="button"
-                className="ed-grid-btn is-danger"
+              <GlassButton material="clear" size="sm" pull={false} className="ed-grid-btn" icon={<EditrimIcon name="eyeOff" size={13} />} iconPosition="start" onClick={toggleHidePicked}>
+                Hide / Show ({picked.length})
+              </GlassButton>
+              <GlassButton
+                material="clear"
+                size="sm"
+                pull={false}
+                className="ed-grid-btn is-danger text-red-600 dark:text-red-400"
+                icon={<EditrimIcon name="trash" size={13} />}
+                iconPosition="start"
                 onClick={deletePicked}
                 disabled={picked.length >= pages.length}
               >
-                <EditrimIcon name="trash" size={13} /> Delete ({picked.length})
-              </button>
+                Delete ({picked.length})
+              </GlassButton>
             </>
           )}
-          <button type="button" className="ed-grid-btn is-primary" onClick={() => store.addPage(pages.length - 1)}>
-            <EditrimIcon name="plus" size={13} /> Add page
-          </button>
-          <button type="button" className="ed-grid-close" onClick={onClose} aria-label="Close grid view">
+          <GlassButton material="tinted" size="sm" className="ed-grid-btn is-primary bg-[#2440F0] text-white" icon={<EditrimIcon name="plus" size={13} />} iconPosition="start" onClick={() => store.addPage(pages.length - 1)}>
+            Add page
+          </GlassButton>
+          <GlassButton material="clear" size="sm" pull={false} className="ed-grid-close !px-2" onClick={onClose} aria-label="Close grid view">
             <EditrimIcon name="close" size={16} />
-          </button>
+          </GlassButton>
         </div>
       </header>
 

@@ -506,13 +506,23 @@ export function useEditor(initial: Design) {
       apply(d => {
         const source = d.pages[index];
         if (!source) return d;
+        // Stamp persistent morphKey on source elements so repeated duplicates & reorders match cleanly.
+        const stampedSource: Page = {
+          ...source,
+          elements: source.elements.map(el => (el.morphKey ? el : { ...el, morphKey: el.id })),
+        };
         const copy: Page = {
-          ...structuredClone(source),
+          ...structuredClone(stampedSource),
           id: uid('p'),
           name: `${source.name} copy`,
-          elements: source.elements.map(el => ({ ...structuredClone(el), id: uid(el.type) })),
+          elements: stampedSource.elements.map(el => ({
+            ...structuredClone(el),
+            id: uid(el.type),
+            morphKey: el.morphKey ?? el.id,
+          })),
         };
         const pages = [...d.pages];
+        pages[index] = stampedSource;
         pages.splice(index + 1, 0, copy);
         return { ...d, pages };
       });
@@ -671,6 +681,7 @@ export function useEditor(initial: Design) {
     historyVersion,
     setSelectedIds,
     setEditingId,
+    apply,
     updatePage,
     setPage,
     updateElements,

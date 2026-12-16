@@ -25,7 +25,7 @@ import { AiPanel } from './AiPanel';
 import { EditrimIcon } from '../components/EditrimIcon';
 import { useResolvedSrc } from '../hooks/useResolvedSrc';
 import { applyBrandToDesign, auditBrand, type BrandIssue } from '../lib/brandApply';
-import { applyPaletteToPage } from '../lib/colors';
+import { applyPaletteToPage, paletteFromElements } from '../lib/colors';
 
 import { ANIM_PRESETS, DEFAULT_ANIM, magicAnimate, type MagicAnimateStyle } from '../lib/animation';
 import { Modal } from '../components/Modal';
@@ -88,6 +88,7 @@ export function LeftPanel({
   const [qrInput, setQrInput] = useState('https://editrim.app');
   const [animScope, setAnimScope] = useState<'page' | 'all'>('page');
   const [animPreviewOpen, setAnimPreviewOpen] = useState(false);
+  const [styleState, setStyleState] = useState<{ name: string; variant: number } | null>(null);
   const [animPlayTime, setAnimPlayTime] = useState(0);
   const [animPlaying, setAnimPlaying] = useState(true);
   const [boardRoute, setBoardRoute] = useState<ConnectorRoute>('elbow');
@@ -194,40 +195,123 @@ export function LeftPanel({
             ))}
           </div>
 
-          <div className="lp-section-title">Apply style only <span>Keep content</span></div>
+          <div className="lp-section-title">
+            Styles
+            <span>{styleState ? `Shuffling ${styleState.name}` : 'Click again to shuffle'}</span>
+          </div>
+          <div className="style-preset-actions">
+            <button
+              type="button"
+              className="style-action-btn"
+              onClick={() => {
+                const palIdx = styleState ? PALETTES.findIndex(x => x.name === styleState.name) : 0;
+                const activePal = PALETTES[palIdx >= 0 ? palIdx : 0];
+                const pair = FONT_PAIRS[(palIdx >= 0 ? palIdx : 0) % FONT_PAIRS.length];
+                const nextVar = ((styleState?.variant ?? -1) + 1) % activePal.colors.length;
+                setStyleState({ name: activePal.name, variant: nextVar });
+                store.updatePage(p => {
+                  const colored = applyPaletteToPage(p, activePal.colors, nextVar);
+                  const maxFs = colored.elements.reduce((m, e) => (e.type === 'text' ? Math.max(m, e.fontSize) : m), 0);
+                  return {
+                    ...colored,
+                    elements: colored.elements.map(el =>
+                      el.type === 'text' && !el.locked
+                        ? { ...el, fontFamily: el.fontSize >= maxFs * 0.65 ? pair.heading : pair.body }
+                        : el,
+                    ),
+                  };
+                });
+                toast(`Shuffled ${activePal.name} (${nextVar + 1}/${activePal.colors.length})`);
+              }}
+              title="Shuffle current style colours"
+            >
+              <EditrimIcon name="shuffle" size={13} /> Shuffle
+            </button>
+            <button
+              type="button"
+              className="style-action-btn"
+              onClick={() => {
+                void paletteFromElements(store.page.elements).then(extracted => {
+                  const nextVar = ((styleState?.variant ?? -1) + 1) % Math.max(1, extracted.length);
+                  setStyleState({ name: 'Page photos', variant: nextVar });
+                  store.updatePage(p => applyPaletteToPage(p, extracted, nextVar));
+                  toast('Matched style to page colours');
+                });
+              }}
+              title="Extract colours from photos & shapes on this page"
+            >
+              <EditrimIcon name="palette" size={13} /> From photos
+            </button>
+          </div>
           <div className="style-preset-grid">
-            {PALETTES.slice(0, 6).map((pal, pi) => {
+            {PALETTES.map((pal, pi) => {
               const pair = FONT_PAIRS[pi % FONT_PAIRS.length];
+              const isActive = styleState?.name === pal.name;
               return (
                 <button
                   key={pal.name}
                   type="button"
-                  className="style-preset-card"
+                  className={`style-preset-card ${isActive ? 'is-active' : ''}`}
                   onClick={() => {
+                    const nextVar = isActive ? (styleState.variant + 1) % pal.colors.length : 0;
+                    setStyleState({ name: pal.name, variant: nextVar });
                     store.updatePage(p => {
-                      const colored = applyPaletteToPage(p, pal.colors);
+                      const colored = applyPaletteToPage(p, pal.colors, nextVar);
                       const maxFs = colored.elements.reduce((m, e) => (e.type === 'text' ? Math.max(m, e.fontSize) : m), 0);
                       return {
                         ...colored,
                         elements: colored.elements.map(el =>
-                          el.type === 'text'
+                          el.type === 'text' && !el.locked
                             ? { ...el, fontFamily: el.fontSize >= maxFs * 0.65 ? pair.heading : pair.body }
                             : el,
                         ),
                       };
                     });
-                    toast(`Applied ${pal.name} style`);
+                    toast(isActive ? `Shuffled ${pal.name} (${nextVar + 1}/${pal.colors.length})` : `Applied ${pal.name}`);
                   }}
                 >
                   <div className="style-preset-swatches">
                     {pal.colors.slice(0, 4).map(c => <i key={c} style={{ background: c }} />)}
                   </div>
-                  <strong style={{ fontFamily: `"${pair.heading}", sans-serif` }}>{pal.name}</strong>
+                  <div className="style-preset-title-row">
+                    <strong style={{ fontFamily: `"${pair.heading}", sans-serif` }}>{pal.name}</strong>
+                    {isActive && <EditrimIcon name="shuffle" size={11} />}
+                  </div>
                   <small>{pair.heading} + {pair.body}</small>
                 </button>
               );
             })}
           </div>
+          {store.design.pages.length > 1 && (
+            <button
+              type="button"
+              className="lp-action style-apply-all"
+              onClick={() => {
+                const palIdx = styleState ? PALETTES.findIndex(x => x.name === styleState.name) : 0;
+                const activePal = PALETTES[palIdx >= 0 ? palIdx : 0];
+                const pair = FONT_PAIRS[(palIdx >= 0 ? palIdx : 0) % FONT_PAIRS.length];
+                const v = styleState?.variant ?? 0;
+                store.apply(d => ({
+                  ...d,
+                  pages: d.pages.map(p => {
+                    const colored = applyPaletteToPage(p, activePal.colors, v);
+                    const maxFs = colored.elements.reduce((m, e) => (e.type === 'text' ? Math.max(m, e.fontSize) : m), 0);
+                    return {
+                      ...colored,
+                      elements: colored.elements.map(el =>
+                        el.type === 'text' && !el.locked
+                          ? { ...el, fontFamily: el.fontSize >= maxFs * 0.65 ? pair.heading : pair.body }
+                          : el,
+                      ),
+                    };
+                  }),
+                }));
+                toast(`Applied ${activePal.name} to all ${store.design.pages.length} pages`);
+              }}
+            >
+              <EditrimIcon name="layers" size={13} /> Apply style to all {store.design.pages.length} pages
+            </button>
+          )}
         </div>
       </div>
     );

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { GlassCard } from '@/components/liquid-glass';
 import { EditrimIcon } from './EditrimIcon';
 import type { EditorStore } from '../editor/useEditor';
 import type { ImageElement, ShapeElement, TextElement } from '../lib/types';
 import { clamp, round } from '../lib/utils';
 
-type Pos = { left: number; top: number; below: boolean };
+type Pos = { left: number; top: number; below: boolean; popUp: boolean };
 
 function normalizeHex(color: string | undefined, fallback = '#14130F'): string {
   if (!color) return fallback;
@@ -100,15 +101,17 @@ export function SelectionToolbar({
     const below = aboveTop < topLimit;
 
     let top = below ? rect.bottom + 14 : aboveTop;
-    if (below && top + barH > stripTop - 10) {
-      top = Math.max(areaRect.top + 10, stripTop - barH - 12);
+    if (below && top + barH > stripTop - 48) {
+      // Full-height element: keep toolbar cleanly at the top of the stage away from .cv-controls
+      top = Math.min(Math.max(areaRect.top + 12, rect.top + 12), Math.max(areaRect.top + 12, stripTop - barH - 56));
     }
+    const popUp = top > window.innerHeight - 280;
 
     setPos(prev => {
-      if (prev && Math.abs(prev.left - left) < 0.5 && Math.abs(prev.top - top) < 0.5 && prev.below === below) {
+      if (prev && Math.abs(prev.left - left) < 0.5 && Math.abs(prev.top - top) < 0.5 && prev.below === below && prev.popUp === popUp) {
         return prev;
       }
-      return { left, top, below };
+      return { left, top, below, popUp };
     });
   }, [visible, single]);
 
@@ -157,12 +160,17 @@ export function SelectionToolbar({
   return (
     <div
       ref={barRef}
-      className={`cv-quickbar ${pos.below ? 'is-below' : ''}`}
+      className={`cv-quickbar-wrap ${pos.below ? 'is-below' : ''} ${pos.popUp ? 'is-pop-up' : ''}`}
       style={{ left: pos.left, top: pos.top }}
-      role="toolbar"
-      aria-label="Selection quick actions"
       onPointerDown={e => e.stopPropagation()}
     >
+      <GlassCard
+        blur={8}
+        tint={0.76}
+        className="cv-quickbar rounded-full"
+        role="toolbar"
+        aria-label="Selection quick actions"
+      >
       {allLocked ? (
         <>
           <span className="cv-qb-status">
@@ -399,8 +407,10 @@ export function SelectionToolbar({
         </>
       )}
 
+      </GlassCard>
+
       {popover === 'spacing' && text && (
-        <div className="cv-qb-pop" role="dialog" aria-label="Text spacing">
+        <GlassCard blur={10} tint={0.86} className="cv-qb-pop rounded-[18px]" role="dialog" aria-label="Text spacing">
           <label className="cv-qb-pop-slider">
             <div><span>Letter spacing</span><b>{round(text.letterSpacing, 10)}</b></div>
             <input
@@ -423,11 +433,11 @@ export function SelectionToolbar({
               onChange={e => store.patchElement(text.id, { lineHeight: Number(e.target.value) } as Partial<TextElement>, { merge: 'qb-lh' })}
             />
           </label>
-        </div>
+        </GlassCard>
       )}
 
       {popover === 'position' && (
-        <div className="cv-qb-pop" role="dialog" aria-label="Position and alignment">
+        <GlassCard blur={10} tint={0.86} className="cv-qb-pop rounded-[18px]" role="dialog" aria-label="Position and alignment">
           <div className="cv-qb-pop-head">Layer order</div>
           <div className="cv-qb-pop-grid-4">
             <button type="button" onClick={() => store.reorder('front')} title="To front">Front</button>
@@ -453,7 +463,7 @@ export function SelectionToolbar({
               <span>{Math.round(single.rotation)}°</span>
             </div>
           )}
-        </div>
+        </GlassCard>
       )}
     </div>
   );

@@ -15,6 +15,7 @@
 @import "./video.css" layer(editrim);
 @import "./videos.css" layer(editrim);
 @import "./present.css" layer(editrim);
+@import "./canvas-craft.css" layer(editrim);
 @import "./liquid-glass.css" layer(editrim);
 @import "./liquid-glass-app.css" layer(editrim);
 @import "./features.css" layer(editrim);

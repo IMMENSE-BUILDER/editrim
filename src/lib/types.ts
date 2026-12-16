@@ -91,6 +91,8 @@ export type BaseElement = {
   animation?: ElementAnimation;
   link?: ElementLink;
   timing?: ElementTiming;
+  /** Shared identity across duplicated pages so Match & Move morphs smoothly. */
+  morphKey?: string;
 };
 
 export type TextElement = BaseElement & {
@@ -327,7 +329,7 @@ export type Page = {
   hidden?: boolean;
 };
 
-export type PageTransition = 'none' | 'fade' | 'slide' | 'zoom' | 'wipe';
+export type PageTransition = 'none' | 'fade' | 'slide' | 'zoom' | 'wipe' | 'morph';
 
 export type DesignSize = { name: string; width: number; height: number };
 

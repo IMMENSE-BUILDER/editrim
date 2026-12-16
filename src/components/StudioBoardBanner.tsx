@@ -30,7 +30,7 @@ export function StudioBoardBanner({ variant = 'landing' }: { variant?: 'landing'
           </Link>
         </GlassCard>
 
-        <article className="studio-board-card" aria-label="Board introduction">
+        <GlassCard blur={6} tint={0.68} className="studio-board-card rounded-[24px]" aria-label="Board introduction">
           <i className="sb-handle sb-tl" aria-hidden="true" />
           <i className="sb-handle sb-tr" aria-hidden="true" />
           <i className="sb-handle sb-bl" aria-hidden="true" />
@@ -91,7 +91,7 @@ export function StudioBoardBanner({ variant = 'landing' }: { variant?: 'landing'
               </GlassButton>
             )}
           </div>
-        </article>
+        </GlassCard>
       </div>
     </section>
   );

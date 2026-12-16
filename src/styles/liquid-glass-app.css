@@ -11,30 +11,30 @@
    ========================================================================== */
 
 :root {
-  --glass-shell-bg: rgba(238, 234, 224, 0.78);
-  --glass-shell-strong: rgba(240, 236, 227, 0.88);
-  --glass-shell-border: rgba(246, 243, 236, 0.55);
+  --glass-shell-bg: rgba(251, 250, 248, 0.68);
+  --glass-shell-strong: rgba(251, 250, 248, 0.80);
+  --glass-shell-border: rgba(255, 255, 255, 0.72);
   --glass-shell-edge: rgba(20, 19, 15, 0.08);
   --glass-shell-shadow:
     0 18px 46px rgba(20, 19, 15, 0.1),
     0 2px 10px rgba(20, 19, 15, 0.05),
-    inset 0 1px 0 rgba(255, 255, 255, 0.82),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
     inset 0 -1px 0 rgba(20, 19, 15, 0.04);
-  --glass-shell-blur: blur(22px) saturate(145%);
+  --glass-shell-blur: blur(22px) saturate(150%);
 }
 
 :root[data-theme='dark'],
 :root[data-surface='neutral'][data-theme='dark'] {
-  --glass-shell-bg: rgba(22, 22, 28, 0.68);
-  --glass-shell-strong: rgba(20, 20, 26, 0.84);
-  --glass-shell-border: rgba(255, 255, 255, 0.16);
+  --glass-shell-bg: rgba(20, 21, 28, 0.64);
+  --glass-shell-strong: rgba(18, 19, 25, 0.80);
+  --glass-shell-border: rgba(255, 255, 255, 0.18);
   --glass-shell-edge: rgba(255, 255, 255, 0.08);
   --glass-shell-shadow:
     0 22px 54px rgba(0, 0, 0, 0.55),
     0 3px 12px rgba(0, 0, 0, 0.35),
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
     inset 0 -1px 0 rgba(255, 255, 255, 0.04);
-  --glass-shell-blur: blur(26px) saturate(140%);
+  --glass-shell-blur: blur(24px) saturate(145%);
 }
 
 /* ---------------- Ambient refractive studio backdrops ---------------- */
@@ -97,7 +97,6 @@
   background: var(--glass-shell-bg);
   box-shadow: var(--glass-shell-shadow);
   backdrop-filter: var(--glass-shell-blur);
-  -webkit-backdrop-filter: var(--glass-shell-blur);
   overflow: visible;
 }
 
@@ -155,7 +154,6 @@
   border-radius: 0 0 20px 20px;
   background: var(--glass-shell-strong);
   backdrop-filter: var(--glass-shell-blur);
-  -webkit-backdrop-filter: var(--glass-shell-blur);
 }
 
 /* ---------------- Landing Refractive Optical Grid & Glass Surfaces ---------------- */
@@ -208,7 +206,6 @@
   background: var(--glass-shell-bg);
   box-shadow: var(--glass-shell-shadow);
   backdrop-filter: var(--glass-shell-blur);
-  -webkit-backdrop-filter: var(--glass-shell-blur);
 }
 
 .hero-float-chip[data-glass-host] {
@@ -268,7 +265,6 @@
   background: var(--glass-shell-bg);
   box-shadow: var(--glass-shell-shadow);
   backdrop-filter: var(--glass-shell-blur);
-  -webkit-backdrop-filter: var(--glass-shell-blur);
 }
 
 .tpl-card {
@@ -278,7 +274,6 @@
     0 10px 28px rgba(20, 19, 15, 0.08),
     inset 0 1px 0 rgba(255, 255, 255, 0.65);
   backdrop-filter: blur(14px) saturate(135%);
-  -webkit-backdrop-filter: blur(14px) saturate(135%);
   transition: transform 180ms var(--ease-out), box-shadow 180ms var(--ease), border-color 180ms var(--ease);
 }
 
@@ -299,7 +294,6 @@
   background: var(--glass-shell-strong) !important;
   box-shadow: var(--glass-shell-shadow);
   backdrop-filter: var(--glass-shell-blur);
-  -webkit-backdrop-filter: var(--glass-shell-blur);
   overflow: visible !important;
 }
 
@@ -590,7 +584,6 @@
   background: var(--glass-shell-strong) !important;
   box-shadow: var(--glass-shell-shadow) !important;
   backdrop-filter: var(--glass-shell-blur);
-  -webkit-backdrop-filter: var(--glass-shell-blur);
 }
 
 .home-design-card,
@@ -602,7 +595,6 @@
     0 10px 26px rgba(20, 19, 15, 0.07),
     inset 0 1px 0 rgba(255, 255, 255, 0.6);
   backdrop-filter: blur(14px) saturate(135%);
-  -webkit-backdrop-filter: blur(14px) saturate(135%);
 }
 
 /* ---------------- Editor Floating Glass Chrome ---------------- */
@@ -620,7 +612,6 @@
   background: var(--glass-shell-strong);
   box-shadow: var(--glass-shell-shadow);
   backdrop-filter: var(--glass-shell-blur);
-  -webkit-backdrop-filter: var(--glass-shell-blur);
   overflow: visible;
 }
 
@@ -644,7 +635,6 @@
   background: var(--glass-shell-strong);
   box-shadow: var(--glass-shell-shadow);
   backdrop-filter: var(--glass-shell-blur);
-  -webkit-backdrop-filter: var(--glass-shell-blur);
 }
 
 .editor .ed-canvas-area {
@@ -660,7 +650,6 @@
   background: var(--glass-shell-strong);
   box-shadow: var(--glass-shell-shadow);
   backdrop-filter: var(--glass-shell-blur);
-  -webkit-backdrop-filter: var(--glass-shell-blur);
   overflow: visible;
 }
 
@@ -690,7 +679,6 @@
 
 .modal-overlay {
   backdrop-filter: blur(12px) saturate(125%);
-  -webkit-backdrop-filter: blur(12px) saturate(125%);
 }
 
 .modal,
@@ -704,7 +692,6 @@
   background: var(--glass-shell-strong) !important;
   box-shadow: var(--glass-shell-shadow) !important;
   backdrop-filter: var(--glass-shell-blur);
-  -webkit-backdrop-filter: var(--glass-shell-blur);
 }
 
 .iai-bar[data-glass-host],
@@ -724,7 +711,6 @@
   background: var(--glass-shell-strong);
   box-shadow: var(--glass-shell-shadow);
   backdrop-filter: var(--glass-shell-blur);
-  -webkit-backdrop-filter: var(--glass-shell-blur);
   overflow: visible;
 }
 
@@ -733,7 +719,6 @@
   background: var(--glass-shell-bg);
   box-shadow: var(--glass-shell-shadow);
   backdrop-filter: blur(16px) saturate(135%);
-  -webkit-backdrop-filter: blur(16px) saturate(135%);
 }
 
 .present-bar[data-glass-host] {
@@ -1174,4 +1159,465 @@
   .insp-mobile-close {
     display: inline-flex;
   }
+}
+
+html:has(.editor),
+body:has(.editor) {
+  overflow: hidden;
+  height: 100%;
+  overscroll-behavior: none;
+}
+
+/* Override neutral.css higher-specificity solid backgrounds so dashboard & editor chrome stay Liquid Glass */
+:root[data-surface='neutral'] .home-rail,
+:root[data-surface='neutral'][data-theme='dark'] .home-rail,
+:root[data-surface='neutral'] .editor .ed-topbar,
+:root[data-surface='neutral'][data-theme='dark'] .editor .ed-topbar,
+:root[data-surface='neutral'] .editor .ed-rail,
+:root[data-surface='neutral'][data-theme='dark'] .editor .ed-rail,
+:root[data-surface='neutral'] .editor .lp,
+:root[data-surface='neutral'][data-theme='dark'] .editor .lp,
+:root[data-surface='neutral'] .editor .left-panel,
+:root[data-surface='neutral'][data-theme='dark'] .editor .left-panel,
+:root[data-surface='neutral'] .editor .inspector,
+:root[data-surface='neutral'][data-theme='dark'] .editor .inspector,
+:root[data-surface='neutral'] .editor .page-strip,
+:root[data-surface='neutral'][data-theme='dark'] .editor .page-strip {
+  background: var(--glass-shell-strong);
+  border-color: var(--glass-shell-border);
+  backdrop-filter: var(--glass-shell-blur);
+}
+
+:root[data-theme='light'] .ed-rail .ed-rail-item,
+:root:not([data-theme='dark']) .ed-rail .ed-rail-item {
+  color: var(--ink);
+}
+
+:root[data-theme='dark'] .ed-rail .ed-rail-item {
+  color: var(--ink);
+}
+
+/* ============================================================================
+   UNIFIED LIQUID GLASS CHROME OVERRIDES (Editor Craft, Popovers, Menus, Pages)
+   Canvas design artwork inside .cv-paper / .cv-el stays untouched.
+   Note: write standard `backdrop-filter` without trailing `-webkit-` so
+   LightningCSS emits both `-webkit-backdrop-filter` and `backdrop-filter`.
+   ============================================================================ */
+
+/* --- Bottom-left Canvas Zoom Controls & Popover Menu --- */
+.cv-controls-wrap > .cv-controls[data-glass-host] {
+  position: relative !important;
+  left: auto !important;
+  right: auto !important;
+  top: auto !important;
+  bottom: auto !important;
+  transform: none !important;
+}
+
+.cv-controls .cv-ctrl-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+  flex-shrink: 0;
+}
+
+.cv-zoom-slider {
+  width: 84px;
+  height: 4px;
+  margin: 0 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.cv-zoom-menu[data-glass-host] {
+  position: absolute !important;
+  bottom: calc(100% + 10px);
+  right: 0;
+  min-width: 148px;
+  padding: 6px;
+  z-index: 330;
+  background: transparent;
+}
+
+.cv-zoom-menu button,
+.cv-zoom-menu .cv-zoom-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.cv-zoom-menu button:hover,
+.cv-zoom-menu .cv-zoom-item:hover {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+
+.cv-zoom-menu button.is-active,
+.cv-zoom-menu .cv-zoom-item.is-active {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* --- Right-Click Canvas Context Menu (.cv-menu / .cv-menu-sub) --- */
+.cv-menu,
+.cv-menu-sub {
+  z-index: 560 !important;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  background: var(--glass-shell-strong) !important;
+  backdrop-filter: blur(24px) saturate(190%) !important;
+  border: 1px solid var(--glass-shell-border) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 18px 46px rgba(10, 14, 26, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.45) !important;
+  color: var(--ink) !important;
+  padding: 6px !important;
+}
+
+:root[data-theme='dark'] .cv-menu,
+:root[data-theme='dark'] .cv-menu-sub {
+  box-shadow: 0 22px 52px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+}
+
+.cv-menu-row {
+  border-radius: 8px !important;
+  color: var(--ink) !important;
+  background: transparent !important;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.cv-menu-row:hover,
+.cv-menu-row:focus-visible {
+  background: color-mix(in srgb, var(--ink) 9%, transparent) !important;
+}
+
+.cv-menu-row.is-danger {
+  color: #dc2626 !important;
+}
+
+:root[data-theme='dark'] .cv-menu-row.is-danger {
+  color: #f87171 !important;
+}
+
+.cv-menu-row.is-danger:hover {
+  background: color-mix(in srgb, #ef4444 14%, transparent) !important;
+}
+
+.cv-menu-icon {
+  color: var(--ink-muted) !important;
+}
+
+.cv-menu-key {
+  color: var(--ink-subtle) !important;
+}
+
+.cv-menu-sep {
+  background: color-mix(in srgb, var(--ink) 12%, transparent) !important;
+}
+
+/* --- Selection Quickbar, Popovers, Crop Bar, Empty Hint --- */
+.cv-quickbar[data-glass-host] {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.cv-qb-btn,
+.cv-qb-icon,
+.cv-qb-pop-btn {
+  border-radius: 999px;
+  color: var(--ink);
+  background: transparent;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.cv-qb-btn:hover,
+.cv-qb-icon:hover,
+.cv-qb-pop-btn:hover {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+
+.cv-qb-btn.is-active,
+.cv-qb-icon.is-active,
+.cv-qb-pop-btn.is-active {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+
+.cv-qb-stepper {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent);
+}
+
+.cv-qb-sep {
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+
+.cv-qb-pop[data-glass-host] {
+  position: absolute !important;
+  top: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 330;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.cv-quickbar-wrap.is-pop-up .cv-qb-pop[data-glass-host] {
+  top: auto;
+  bottom: calc(100% + 10px);
+}
+
+.cv-crop-bar[data-glass-host] {
+  position: absolute !important;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.cv-empty-hint {
+  background: var(--glass-shell-bg);
+  backdrop-filter: blur(18px) saturate(170%);
+  border: 1px solid var(--glass-shell-border);
+  box-shadow: 0 12px 32px rgba(10, 14, 26, 0.12);
+}
+
+/* --- Editor Present Popover & Page Strip Tools --- */
+.ed-present-popover {
+  background: var(--glass-shell-strong);
+  backdrop-filter: blur(24px) saturate(190%);
+  border: 1px solid var(--glass-shell-border);
+  border-radius: 18px;
+  box-shadow: 0 22px 54px rgba(10, 14, 26, 0.22);
+}
+
+.ed-present-opt:hover {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+
+.editor .page-strip {
+  gap: 10px;
+  padding: 0 12px;
+}
+
+.editor .page-strip-scroll {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.page-strip-tools {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  margin-left: 0;
+  margin-right: 0;
+}
+
+.page-strip-tools .page-tool-item {
+  height: 28px !important;
+  padding: 0 9px !important;
+  gap: 4px !important;
+  font-size: 11.5px !important;
+  font-weight: 500;
+}
+
+.page-strip-tools .page-tool-item.is-on {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+/* --- Multi-Track Timeline Dock --- */
+.ed-timeline {
+  background: var(--glass-shell-strong);
+  backdrop-filter: blur(24px) saturate(185%);
+  border-top: 1px solid var(--glass-shell-border);
+  box-shadow: 0 -14px 36px rgba(10, 14, 26, 0.12);
+}
+
+.ed-tl-head {
+  border-bottom: 1px solid color-mix(in srgb, var(--ink) 10%, transparent);
+}
+
+.ed-tl-scene,
+.ed-tl-el-row {
+  background: color-mix(in srgb, var(--glass-shell-bg) 72%, transparent);
+  border: 1px solid var(--glass-shell-border);
+  backdrop-filter: blur(10px);
+}
+
+.ed-tl-scene.is-active {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--glass-shell-bg));
+}
+
+.ed-tl-mini,
+.ed-tl-trans-btn,
+.ed-tl-dur input {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  border: 1px solid var(--glass-shell-border);
+  color: var(--ink);
+  backdrop-filter: blur(10px);
+}
+
+.ed-tl-mini:hover,
+.ed-tl-trans-btn:hover {
+  background: color-mix(in srgb, var(--ink) 11%, transparent);
+}
+
+.ed-tl-trans-pop[data-glass-host] {
+  position: absolute !important;
+  z-index: 340;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* --- Speaker Notes Drawer, Timer Widget, Page Grid View, Style Presets --- */
+.ed-notes-drawer {
+  background: var(--glass-shell-strong);
+  backdrop-filter: blur(22px) saturate(185%);
+  border-top: 1px solid var(--glass-shell-border);
+  border-left: 1px solid var(--glass-shell-border);
+  border-right: 1px solid var(--glass-shell-border);
+  box-shadow: 0 18px 44px rgba(10, 14, 26, 0.16);
+}
+
+.ed-notes-input {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  border: 1px solid var(--glass-shell-border);
+  color: var(--ink);
+}
+
+.ed-timer-widget[data-glass-host] {
+  position: fixed !important;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.ed-grid-overlay {
+  background: color-mix(in srgb, var(--canvas) 74%, transparent);
+  backdrop-filter: blur(22px) saturate(160%);
+}
+
+.ed-grid-head {
+  background: var(--glass-shell-strong);
+  backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid var(--glass-shell-border);
+  box-shadow: 0 12px 30px rgba(10, 14, 26, 0.1);
+}
+
+.ed-grid-card {
+  background: var(--glass-shell-bg);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--glass-shell-border);
+}
+
+.ed-grid-card.is-picked {
+  border-color: var(--accent);
+}
+
+.style-preset-card {
+  background: color-mix(in srgb, var(--glass-shell-bg) 80%, transparent);
+  border: 1px solid var(--glass-shell-border);
+  backdrop-filter: blur(12px);
+}
+
+.style-preset-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--glass-shell-border));
+}
+
+/* --- Present & Presenter Glass Overlays --- */
+.present-notes[data-glass-host],
+.present-help[data-glass-host] {
+  background: rgba(18, 22, 32, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f4f1ea;
+}
+
+.present-notes[data-glass-host] p,
+.present-help[data-glass-host] {
+  color: #f4f1ea;
+}
+
+.present-notes[data-glass-host] {
+  position: fixed !important;
+}
+
+.present-help-card {
+  background: rgba(18, 22, 32, 0.72);
+  backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.36);
+}
+
+.presenter-top,
+.presenter-rail,
+.presenter-card {
+  background: var(--glass-shell-strong);
+  backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid var(--glass-shell-border);
+  box-shadow: 0 18px 46px rgba(10, 14, 26, 0.14);
+  color: var(--ink);
+}
+
+.presenter-tool {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  border: 1px solid var(--glass-shell-border);
+  color: var(--ink);
+  backdrop-filter: blur(12px);
+}
+
+.presenter-tool:hover {
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+
+/* --- Landing Studio Board, Home Search Modes/Layout, Template Gallery --- */
+.studio-board-card[data-glass-host] {
+  background: transparent;
+}
+
+.home-search-modes,
+.home-layout-toggle,
+.gallery-format-tabs {
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+}
+
+.home-library-filter.is-active > span {
+  color: color-mix(in srgb, var(--h-bg) 72%, transparent);
+}
+
+.gallery-chip,
+.gallery-preview-btn,
+.tpl-preview-tags span {
+  background: var(--glass-shell-bg);
+  backdrop-filter: blur(14px) saturate(160%);
+  border: 1px solid var(--glass-shell-border);
+}
+
+.gallery-chip:hover,
+.gallery-preview-btn:hover {
+  background: var(--glass-shell-strong);
+}
+
+.gallery-chip.is-active {
+  background: color-mix(in srgb, var(--accent) 16%, var(--glass-shell-strong));
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  color: var(--accent);
 }

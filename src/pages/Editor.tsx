@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassCard } from '@/components/liquid-glass';
@@ -21,6 +21,8 @@ import { SelectionToolbar } from '../components/SelectionToolbar';
 import { PageGridView } from '../components/PageGridView';
 import { CountdownTimerWidget, SpeakerNotesDrawer } from '../components/NotesTimerDrawer';
 import { EditorTimeline } from '../components/EditorTimeline';
+import { DesignCheckerDrawer } from '../components/DesignCheckerDrawer';
+import { auditPage } from '../lib/designCheck';
 import { useToast } from '../components/Toast';
 import { useSurface } from '../hooks/useSurface';
 import { useMediaQuery } from '../hooks/useMediaQuery';
@@ -39,6 +41,7 @@ import { exportSelection } from '../lib/export';
 import { copyStyle, pasteStyle, type StylePayload } from '../lib/styleClipboard';
 import { saveComponent } from '../lib/components';
 import { applyPaletteToPage, paletteFromElements } from '../lib/colors';
+import { extractDesignColors, setBrandColors, setDocumentColors } from '../lib/colorHarmony';
 import { recordAutoSnapshot } from '../lib/versionHistory';
 import { toggleTheme } from '../lib/theme';
 import type { StudioCommand } from '../lib/commands';
@@ -170,6 +173,7 @@ function EditorWorkspace({ initial }: { initial: Design }) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
+  const [checkerOpen, setCheckerOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'error'>('saved');
@@ -469,6 +473,14 @@ function EditorWorkspace({ initial }: { initial: Design }) {
       document.title = 'Editrim — Design anything. Beautifully.';
     };
   }, [design.title]);
+
+  useEffect(() => {
+    setDocumentColors(extractDesignColors(design.pages));
+  }, [design.pages]);
+
+  useEffect(() => {
+    setBrandColors(brand.colors);
+  }, [brand.colors]);
 
   /* ---------- autosave ---------- */
   useEffect(() => {
@@ -1115,6 +1127,14 @@ function EditorWorkspace({ initial }: { initial: Design }) {
       run: () => window.dispatchEvent(new CustomEvent('editrim:fit')),
     },
     {
+      id: 'design-check',
+      label: 'Design Checker (contrast & margins)',
+      group: 'Review',
+      icon: 'check',
+      keywords: ['audit', 'accessibility', 'wcag', 'contrast', 'margins', 'fix'],
+      run: () => setCheckerOpen(v => !v),
+    },
+    {
       id: 'shortcuts',
       label: 'Keyboard shortcuts',
       group: 'Workspace',
@@ -1157,6 +1177,10 @@ function EditorWorkspace({ initial }: { initial: Design }) {
       run: () => setViewPrefs(p => ({ ...p, bleed: !p.bleed })),
     },
   ];
+
+  const pageAudit = useMemo(() => auditPage(store.page, store.activePage, design.size, brand), [store.page, store.activePage, design.size, brand]);
+  const issueCount = pageAudit.counts.critical + pageAudit.counts.warning;
+  const issueTone = pageAudit.counts.critical > 0 ? 'critical' : issueCount > 0 ? 'warning' : 'clean';
 
   return (
     <div
@@ -1269,6 +1293,15 @@ function EditorWorkspace({ initial }: { initial: Design }) {
             </GlassButtonGroupItem>
             <GlassButtonGroupItem onClick={() => setCommandOpen(true)} title="Quick actions (Ctrl K)">
               <EditrimIcon name="search" size={17} />
+            </GlassButtonGroupItem>
+            <GlassButtonGroupItem
+              className={`ed-btn-checker is-${issueTone}`}
+              onClick={() => setCheckerOpen(v => !v)}
+              aria-pressed={checkerOpen}
+              title={issueCount > 0 ? `Design Checker: ${issueCount} issue(s) found` : 'Design Checker: Score 100'}
+            >
+              <EditrimIcon name="check" size={16} />
+              {issueCount > 0 && <span className={`ed-checker-badge is-${issueTone}`}>{issueCount}</span>}
             </GlassButtonGroupItem>
             <GlassButtonGroupItem className="ed-btn-history" onClick={() => setHistoryOpen(true)} title="Version history">
               <EditrimIcon name="clock" size={17} />
@@ -1424,6 +1457,7 @@ function EditorWorkspace({ initial }: { initial: Design }) {
           />
           <SpeakerNotesDrawer open={notesOpen} onClose={() => setNotesOpen(false)} store={store} />
           <CountdownTimerWidget open={timerOpen} onClose={() => setTimerOpen(false)} />
+          <DesignCheckerDrawer open={checkerOpen} onClose={() => setCheckerOpen(false)} store={store} brand={brand} />
           <PageGridView open={gridOpen} onClose={() => setGridOpen(false)} store={store} />
           {timelineOpen ? (
             <EditorTimeline
@@ -1480,20 +1514,20 @@ function EditorWorkspace({ initial }: { initial: Design }) {
                 </GlassButtonGroupItem>
               </GlassButtonGroup>
             </div>
-            <div className="page-strip-tools">
-              <button type="button" className={`page-tool-btn ${notesOpen ? 'is-on' : ''}`} onClick={() => setNotesOpen(v => !v)} title="Speaker notes">
+            <GlassButtonGroup size="sm" material="clear" className="page-strip-tools">
+              <GlassButtonGroupItem className={`page-tool-item ${notesOpen ? 'is-on' : ''}`} aria-pressed={notesOpen} onClick={() => setNotesOpen(v => !v)} title="Speaker notes">
                 <EditrimIcon name="comment" size={13} /><span>Notes</span>
-              </button>
-              <button type="button" className={`page-tool-btn ${timerOpen ? 'is-on' : ''}`} onClick={() => setTimerOpen(v => !v)} title="Presentation timer">
+              </GlassButtonGroupItem>
+              <GlassButtonGroupItem className={`page-tool-item ${timerOpen ? 'is-on' : ''}`} aria-pressed={timerOpen} onClick={() => setTimerOpen(v => !v)} title="Presentation timer">
                 <EditrimIcon name="clock" size={13} /><span>Timer</span>
-              </button>
-              <button type="button" className="page-tool-btn" onClick={() => setTimelineOpen(true)} title="Show multi-track element timeline">
+              </GlassButtonGroupItem>
+              <GlassButtonGroupItem className="page-tool-item" onClick={() => setTimelineOpen(true)} title="Show multi-track element timeline">
                 <EditrimIcon name="play" size={13} /><span>Timeline</span>
-              </button>
-              <button type="button" className="page-tool-btn" onClick={() => setGridOpen(true)} title="Grid view">
+              </GlassButtonGroupItem>
+              <GlassButtonGroupItem className="page-tool-item" onClick={() => setGridOpen(true)} title="Grid view">
                 <EditrimIcon name="templates" size={13} /><span>Grid</span>
-              </button>
-            </div>
+              </GlassButtonGroupItem>
+            </GlassButtonGroup>
             <div className="page-strip-info">
               <span>Page {store.activePage + 1} of {design.pages.length}</span>
               <span>{timeAgo(design.createdAt).startsWith('just') ? 'Created today' : `Created ${timeAgo(design.createdAt)}`}</span>

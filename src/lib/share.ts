@@ -310,7 +310,7 @@ function sanitizeSharedDesign(raw: unknown): Design | null {
       background: cleanBackground(p.background),
       elements,
       ...(typeof p.notes === 'string' ? { notes: p.notes.slice(0, 4000) } : {}),
-      ...(p.transition && ['none', 'fade', 'slide', 'zoom'].includes(String(p.transition))
+      ...(p.transition && ['none', 'fade', 'slide', 'zoom', 'wipe', 'morph'].includes(String(p.transition))
         ? { transition: p.transition as Page['transition'] }
         : {}),
       ...(p.duration !== undefined ? { duration: fin(p.duration, 5, 0.5, 120) } : {}),

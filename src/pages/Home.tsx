@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassCard } from '@/components/liquid-glass';
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassCard, GlassTabs } from '@/components/liquid-glass';
 import {
   GlassDropdownMenu,
   GlassDropdownMenuContent,
@@ -643,29 +643,22 @@ export default function Home() {
             </div>
             <h1 className="home-sr-title">{view === 'projects' ? 'Projects' : 'Home'}</h1>
 
-            <div className="home-search-modes" role="tablist" aria-label="Search mode">
-              {([
-                ['all', 'All', 'search'],
-                ['templates', 'Templates', 'templates'],
-                ['designs', 'Your designs', 'projects'],
-                ['ai', 'AI Studio', 'spark'],
-              ] as const).map(([mode, label, icon]) => (
-                <button
-                  key={mode}
-                  type="button"
-                  role="tab"
-                  aria-selected={searchMode === mode}
-                  className={`home-search-mode ${searchMode === mode ? 'is-active' : ''}`}
-                  onClick={() => {
-                    setSearchMode(mode);
-                    searchRef.current?.focus();
-                  }}
-                >
-                  <EditrimIcon name={icon} size={13} />
-                  <span>{label}</span>
-                </button>
-              ))}
-            </div>
+            <GlassTabs<'all' | 'templates' | 'designs' | 'ai'>
+              size="sm"
+              className="home-search-modes"
+              aria-label="Search mode"
+              value={searchMode}
+              onValueChange={mode => {
+                setSearchMode(mode);
+                searchRef.current?.focus();
+              }}
+              options={[
+                { value: 'all', label: 'All', icon: <EditrimIcon name="search" size={13} /> },
+                { value: 'templates', label: 'Templates', icon: <EditrimIcon name="templates" size={13} /> },
+                { value: 'designs', label: 'Your designs', icon: <EditrimIcon name="projects" size={13} /> },
+                { value: 'ai', label: 'AI Studio', icon: <EditrimIcon name="spark" size={13} /> },
+              ]}
+            />
 
             <div className="home-search-wrap">
               <EditrimIcon name={searchMode === 'ai' ? 'spark' : 'search'} size={21} />
@@ -695,9 +688,15 @@ export default function Home() {
                 aria-label="Search designs, templates and actions"
               />
               {searchMode === 'ai' ? (
-                <button type="button" className="home-search-ai-go" onClick={() => navigate('/editor/new#ai')}>
+                <GlassButton
+                  material="tinted"
+                  size="sm"
+                  pull={false}
+                  className="home-search-ai-go bg-[#2440F0] text-white"
+                  onClick={() => navigate('/editor/new#ai')}
+                >
                   Generate
-                </button>
+                </GlassButton>
               ) : query ? (
                 <button className="home-search-clear" onClick={() => setQuery('')} aria-label="Clear search"><EditrimIcon name="close" size={16} /></button>
               ) : (
@@ -898,16 +897,23 @@ export default function Home() {
                   </div>
                   {libraryVisible < libraryTemplates.length && (
                     <div className="home-library-more">
-                      <button
-                        type="button"
+                      <GlassButton
+                        material="clear"
+                        size="sm"
                         className="home-library-more-btn"
                         onClick={() => setLibraryVisible(v => v + 24)}
                       >
                         Show more templates ({libraryTemplates.length - libraryVisible} remaining)
-                      </button>
-                      <Link className="home-library-all-link" to="/templates">
-                        Browse full gallery <EditrimIcon name="arrowUpRight" size={14} />
-                      </Link>
+                      </GlassButton>
+                      <GlassButton
+                        asChild
+                        material="clear"
+                        size="sm"
+                        className="home-library-all-link"
+                        icon={<EditrimIcon name="arrowUpRight" size={14} />}
+                      >
+                        <Link to="/templates">Browse full gallery</Link>
+                      </GlassButton>
                     </div>
                   )}
                 </section>
@@ -933,10 +939,17 @@ export default function Home() {
                   <div><h2>Projects</h2></div>
                   <div className="home-project-actions">
                     <span>{formatCount(entries.length, 'design', 'designs')} · {formatCount(pageCount, 'page', 'pages')}</span>
-                    <div className="home-layout-toggle" role="group" aria-label="Projects layout">
-                      <button type="button" className={projectsLayout === 'grid' ? 'is-active' : ''} onClick={() => setProjectsLayout('grid')} title="Grid view">Grid</button>
-                      <button type="button" className={projectsLayout === 'list' ? 'is-active' : ''} onClick={() => setProjectsLayout('list')} title="List view">List</button>
-                    </div>
+                    <GlassTabs<'grid' | 'list'>
+                      size="sm"
+                      className="home-layout-toggle"
+                      aria-label="Projects layout"
+                      value={projectsLayout}
+                      onValueChange={setProjectsLayout}
+                      options={[
+                        { value: 'grid', label: 'Grid' },
+                        { value: 'list', label: 'List' },
+                      ]}
+                    />
                     <GlassButton
                       material="tinted"
                       size="sm"

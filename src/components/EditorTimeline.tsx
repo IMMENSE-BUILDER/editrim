@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { GlassCard } from '@/components/liquid-glass';
 import { EditrimIcon } from './EditrimIcon';
 import { PagePreview } from './PagePreview';
 import type { EditorStore } from '../editor/useEditor';
@@ -7,6 +8,7 @@ import { clamp, round } from '../lib/utils';
 
 const TRANSITIONS: { id: PageTransition; label: string }[] = [
   { id: 'none', label: 'None' },
+  { id: 'morph', label: 'Match & Move' },
   { id: 'fade', label: 'Dissolve' },
   { id: 'slide', label: 'Slide' },
   { id: 'zoom', label: 'Zoom' },
@@ -230,7 +232,7 @@ export function EditorTimeline({
                   ⇄
                 </button>
                 {transMenuIndex === i + 1 && (
-                  <div className="ed-tl-trans-pop" role="dialog" aria-label="Scene transition">
+                  <GlassCard blur={10} tint={0.86} className="ed-tl-trans-pop rounded-[16px]" role="dialog" aria-label="Scene transition">
                     <div className="ed-tl-trans-head">Transition</div>
                     <div className="ed-tl-trans-grid">
                       {TRANSITIONS.map(tr => (
@@ -278,7 +280,7 @@ export function EditorTimeline({
                     >
                       Apply between all pages
                     </button>
-                  </div>
+                  </GlassCard>
                 )}
               </div>
             )}

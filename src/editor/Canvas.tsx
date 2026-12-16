@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type React from 'react';
+import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassCard } from '@/components/liquid-glass';
 import { EditrimIcon } from '../components/EditrimIcon';
 
 import type { CanvasComment, El, GridElement, ImageElement, MockupElement, Page, Point, Rect, ShapeKind, TableElement } from '../lib/types';
 import type { Design } from '../lib/types';
 import { PageBackground, ElementView } from '../components/ElementView';
 import { TableEditor } from './TableEditor';
-import { createDrawing } from './factory';
+import { createDrawing, createImage } from './factory';
 import type { DrawSettings } from './Panels';
 import { pointsToStrokePath } from '../lib/rich/drawing';
 import { FONT_CSS_STACK } from '../lib/fonts';
@@ -14,7 +15,6 @@ import { paintToCss } from '../lib/render';
 import { measureTextHeight } from '../lib/render';
 import { animState } from '../lib/animation';
 import { clamp, rotatePoint, rotatedBBox, round, uid, unionRect } from '../lib/utils';
-import '../styles/canvas-craft.css';
 
 type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 
@@ -185,6 +185,20 @@ export function Canvas({
   const pageRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>({ zoom: 0.5, pan: { x: 0, y: 0 } });
   const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (!zoomMenuOpen) return;
+    const close = () => setZoomMenuOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setZoomMenuOpen(false);
+    };
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [zoomMenuOpen]);
   const [space, setSpace] = useState(false);
   const [panning, setPanning] = useState(false);
   const [transforming, setTransformingState] = useState(false);
@@ -193,6 +207,8 @@ export function Canvas({
   const [gaps, setGaps] = useState<{ id: string; x: number; y: number; label: string; vertical: boolean }[]>([]);
   const [hint, setHint] = useState<{ text: string; x: number; y: number } | null>(null);
   const [marquee, setMarquee] = useState<Rect | null>(null);
+  const [dropTarget, setDropTarget] = useState<{ id: string; kind: 'image' | 'grid' | 'mockup'; label: string } | null>(null);
+  const [pageDragOver, setPageDragOver] = useState(false);
   const [liveStroke, setLiveStroke] = useState<[number, number, number][] | null>(null);
   const [snapReady, setSnapReady] = useState(false);
   const drawPtsRef = useRef<[number, number, number][]>([]);
@@ -1169,9 +1185,40 @@ export function Canvas({
     window.addEventListener('pointerup', up);
   };
 
-  /* ---------- image drop onto Grid or Mockup ---------- */
+  /* ---------- image drop onto Image (replace), Grid, Mockup, or Canvas ---------- */
+  const findDropTarget = (p: Point): { id: string; kind: 'image' | 'grid' | 'mockup'; label: string } | null => {
+    for (let i = page.elements.length - 1; i >= 0; i--) {
+      const el = page.elements[i];
+      if (el.hidden || el.locked) continue;
+      if (p.x < el.x || p.x > el.x + el.w || p.y < el.y || p.y > el.y + el.h) continue;
+      if (el.type === 'image') return { id: el.id, kind: 'image', label: 'Drop to replace photo' };
+      if (el.type === 'grid') return { id: el.id, kind: 'grid', label: 'Drop into grid cell' };
+      if (el.type === 'mockup') return { id: el.id, kind: 'mockup', label: 'Drop into mockup' };
+    }
+    return null;
+  };
+
+  const onPageDragOver = (e: React.DragEvent) => {
+    const types = Array.from(e.dataTransfer.types ?? []);
+    if (!types.includes('application/x-editrim-img') && !types.includes('Files')) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    setPageDragOver(true);
+    const p = toPage(e.clientX, e.clientY);
+    const hit = findDropTarget(p);
+    setDropTarget(prev => (prev?.id === hit?.id && prev?.kind === hit?.kind ? prev : hit));
+  };
+
+  const onPageDragLeave = (e: React.DragEvent) => {
+    if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+    setPageDragOver(false);
+    setDropTarget(null);
+  };
+
   const onPageDrop = async (e: React.DragEvent) => {
     e.preventDefault();
+    setPageDragOver(false);
+    setDropTarget(null);
     let imgSrc = e.dataTransfer.getData('application/x-editrim-img');
     if (!imgSrc && e.dataTransfer.files?.length && onDropAsset) {
       const f = Array.from(e.dataTransfer.files).find(x => x.type.startsWith('image/'));
@@ -1183,7 +1230,13 @@ export function Canvas({
       const el = page.elements[i];
       if (el.hidden || el.locked) continue;
       if (p.x < el.x || p.x > el.x + el.w || p.y < el.y || p.y > el.y + el.h) continue;
-      if (el.type === 'grid') {
+      if (el.type === 'image') {
+        updateElements({
+          [el.id]: { src: imgSrc, zoom: 1, offsetX: 0, offsetY: 0 } as Partial<ImageElement>,
+        });
+        setSelectedIds([el.id]);
+        return;
+      } else if (el.type === 'grid') {
         const grid = el as GridElement;
         const fx = (p.x - grid.x) / Math.max(1, grid.w);
         const fy = (p.y - grid.y) / Math.max(1, grid.h);
@@ -1198,6 +1251,13 @@ export function Canvas({
         updateElements({ [mk.id]: { src: imgSrc } });
         return;
       }
+    }
+    if (onAddElements) {
+      const el = createImage(imgSrc, page, size);
+      el.x = clamp(Math.round(p.x - el.w / 2), 0, Math.max(0, size.width - el.w));
+      el.y = clamp(Math.round(p.y - el.h / 2), 0, Math.max(0, size.height - el.h));
+      onAddElements([el]);
+      setSelectedIds([el.id]);
     }
   };
 
@@ -1351,10 +1411,11 @@ export function Canvas({
         style={{ transform: `translate(${view.pan.x}px, ${view.pan.y}px) scale(${view.zoom})`, width: size.width, height: size.height }}
       >
         <div
-          className="cv-page"
+          className={`cv-page ${pageDragOver && !dropTarget ? 'is-drag-over' : ''}`}
           ref={pageRef}
           onPointerDown={onPageDown}
-          onDragOver={e => e.preventDefault()}
+          onDragOver={onPageDragOver}
+          onDragLeave={onPageDragLeave}
           onDrop={e => { void onPageDrop(e); }}
           style={{ width: size.width, height: size.height }}
         >
@@ -1384,7 +1445,7 @@ export function Canvas({
                 <div
                   key={el.id}
                   data-element-id={el.id}
-                  className={`cv-el ${isSelected ? 'is-selected' : ''} ${el.locked ? 'is-locked' : ''} ${isHollow ? 'is-hollow' : ''} ${isCropping ? 'is-cropping' : ''}`}
+                  className={`cv-el ${isSelected ? 'is-selected' : ''} ${el.locked ? 'is-locked' : ''} ${isHollow ? 'is-hollow' : ''} ${isCropping ? 'is-cropping' : ''} ${dropTarget?.id === el.id ? 'is-drop-target' : ''}`}
                   style={{
                     left: el.x,
                     top: el.y,
@@ -1422,6 +1483,11 @@ export function Canvas({
                       )
                       : <ElementView el={renderedEl} page={page} hitHollow={isHollow} />}
                   {isCropping && <div className="cv-crop-grid" aria-hidden="true" />}
+                  {dropTarget?.id === el.id && (
+                    <div className="cv-drop-badge" style={{ transform: `translate(-50%, -50%) scale(${Math.max(0.65, 1 / (view.zoom || 1))})` }}>
+                      {dropTarget.label}
+                    </div>
+                  )}
                   {el.locked && isSelected && (
                     <span className="cv-lock-badge"><EditrimIcon name="lock" size={Math.max(8, 10 / view.zoom)} /></span>
                   )}
@@ -1678,8 +1744,10 @@ export function Canvas({
             const img = single as ImageElement;
             const z = Math.max(1, img.zoom ?? 1);
             return (
-              <div
-                className="cv-crop-bar"
+              <GlassCard
+                blur={8}
+                tint={0.78}
+                className="cv-crop-bar rounded-full"
                 style={{
                   left: single.x + single.w / 2,
                   top: single.y + single.h + 14 / view.zoom,
@@ -1719,7 +1787,7 @@ export function Canvas({
                 <button type="button" className="is-done" onClick={() => setCroppingId?.(null)}>
                   Done
                 </button>
-              </div>
+              </GlassCard>
             );
           })()}
 
@@ -1780,72 +1848,71 @@ export function Canvas({
         );
       })()}
 
-      <div
-        className="cv-controls cv-controls-plain"
-        role="toolbar"
-        aria-label="Canvas zoom, fullscreen and shortcuts"
-        onPointerDown={e => e.stopPropagation()}
-      >
-        <button type="button" onClick={() => zoomBy(0.9)} aria-label="Zoom out" title="Zoom out">
-          <EditrimIcon name="minus" size={15} />
-        </button>
-        <input
-          type="range"
-          className="cv-zoom-slider"
-          aria-label="Zoom level"
-          min={10}
-          max={250}
-          value={clamp(Math.round(view.zoom * 100), 10, 250)}
-          onChange={e => setZoomTo(Number(e.target.value) / 100)}
-        />
-        <button type="button" onClick={() => zoomBy(1.1)} aria-label="Zoom in" title="Zoom in">
-          <EditrimIcon name="plus" size={15} />
-        </button>
-        <div className="cv-zoom-menu-wrap">
-          <button
-            type="button"
+      <div className="cv-controls-wrap" onPointerDown={e => e.stopPropagation()}>
+        {zoomMenuOpen && (
+          <GlassCard blur={10} tint={0.84} className="cv-zoom-menu rounded-[14px]" role="menu">
+            <button type="button" onClick={() => { fit(); setZoomMenuOpen(false); }}>Fit</button>
+            {[50, 75, 100, 150, 200].map(pct => (
+              <button key={pct} type="button" onClick={() => { setZoomTo(pct / 100); setZoomMenuOpen(false); }}>
+                {pct}%
+              </button>
+            ))}
+          </GlassCard>
+        )}
+        <GlassButtonGroup
+          size="sm"
+          material="clear"
+          tint={0.78}
+          className="cv-controls"
+          aria-label="Canvas zoom, fullscreen and shortcuts"
+        >
+          <GlassButtonGroupItem onClick={() => zoomBy(0.9)} aria-label="Zoom out" title="Zoom out">
+            <EditrimIcon name="minus" size={15} />
+          </GlassButtonGroupItem>
+          <input
+            type="range"
+            className="cv-zoom-slider"
+            aria-label="Zoom level"
+            min={10}
+            max={250}
+            value={clamp(Math.round(view.zoom * 100), 10, 250)}
+            onChange={e => setZoomTo(Number(e.target.value) / 100)}
+          />
+          <GlassButtonGroupItem onClick={() => zoomBy(1.1)} aria-label="Zoom in" title="Zoom in">
+            <EditrimIcon name="plus" size={15} />
+          </GlassButtonGroupItem>
+          <GlassButtonGroupItem
             className="cv-zoom-val"
             onClick={() => setZoomMenuOpen(v => !v)}
             title="Zoom presets"
             aria-expanded={zoomMenuOpen}
           >
             {Math.round(view.zoom * 100)}%
-          </button>
-          {zoomMenuOpen && (
-            <div className="cv-zoom-menu" role="menu">
-              <button type="button" onClick={() => { fit(); setZoomMenuOpen(false); }}>Fit</button>
-              {[50, 75, 100, 150, 200].map(pct => (
-                <button key={pct} type="button" onClick={() => { setZoomTo(pct / 100); setZoomMenuOpen(false); }}>
-                  {pct}%
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-        <span className="cv-ctrl-sep" aria-hidden="true" />
-        <button type="button" onClick={fit} aria-label="Fit to screen" title="Fit to screen">
-          <EditrimIcon name="fit" size={15} />
-        </button>
-        <button
-          type="button"
-          onClick={toggleFullscreen}
-          aria-label={isFullscreen ? 'Exit full screen' : 'Full screen'}
-          title={isFullscreen ? 'Exit full screen' : 'Full screen'}
-        >
-          {isFullscreen ? (
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3" />
-            </svg>
-          ) : (
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
-            </svg>
-          )}
-        </button>
-        <span className="cv-ctrl-sep" aria-hidden="true" />
-        <button type="button" onClick={onOpenShortcuts} className="cv-help" aria-label="Keyboard shortcuts" title="Keyboard shortcuts">
-          ?
-        </button>
+          </GlassButtonGroupItem>
+          <GlassButtonGroupSeparator />
+          <GlassButtonGroupItem onClick={fit} aria-label="Fit to screen" title="Fit to screen">
+            <EditrimIcon name="fit" size={15} />
+          </GlassButtonGroupItem>
+          <GlassButtonGroupItem
+            onClick={toggleFullscreen}
+            aria-label={isFullscreen ? 'Exit full screen' : 'Full screen'}
+            title={isFullscreen ? 'Exit full screen' : 'Full screen'}
+          >
+            {isFullscreen ? (
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3" />
+              </svg>
+            ) : (
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+              </svg>
+            )}
+          </GlassButtonGroupItem>
+          <GlassButtonGroupSeparator />
+          <GlassButtonGroupItem onClick={onOpenShortcuts} className="cv-help" aria-label="Keyboard shortcuts" title="Keyboard shortcuts">
+            ?
+          </GlassButtonGroupItem>
+        </GlassButtonGroup>
       </div>
     </div>
   );

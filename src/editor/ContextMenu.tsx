@@ -121,7 +121,7 @@ export function CanvasContextMenu({
 
   const width = 302;
   const left = Math.max(8, Math.min(menu.x, window.innerWidth - width - 10));
-  const estimatedHeight = menu.kind === 'page' ? 320 : 646;
+  const estimatedHeight = menu.kind === 'page' ? 320 : 684;
   const top = Math.max(8, Math.min(menu.y, window.innerHeight - estimatedHeight - 10));
   const flip = left + width + 244 > window.innerWidth;
   const won = () => {

@@ -4640,3 +4640,115 @@ input[type='range']::-moz-range-thumb {
   background: rgba(113, 137, 255, 0.16);
 }
 
+
+
+/* Pro Color Picker extensions: Eyedropper, Document/Brand/Recent, Harmonies */
+.color-eyedropper {
+  width: 28px;
+  height: 30px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+  background: transparent;
+  cursor: pointer;
+  flex: none;
+}
+
+.color-eyedropper:hover {
+  border-color: var(--cobalt);
+  color: var(--cobalt);
+}
+
+.color-pop-group {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--line);
+}
+
+.color-pop-label {
+  display: block;
+  font-size: 9.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin-bottom: 5px;
+}
+
+.color-swatches.is-compact {
+  grid-template-columns: repeat(10, 1fr);
+}
+
+.color-harmony-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
+  margin-bottom: 5px;
+}
+
+.color-harmony-tabs button {
+  height: 20px;
+  border-radius: 4px;
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.color-harmony-tabs button.is-active {
+  background: rgba(36, 64, 240, 0.14);
+  color: var(--cobalt);
+}
+
+.color-harmony-row {
+  display: flex;
+  gap: 4px;
+  height: 20px;
+}
+
+.color-harmony-row button {
+  flex: 1;
+  border-radius: 4px;
+  border: 1px solid rgba(128, 128, 128, 0.18);
+  cursor: pointer;
+}
+
+.color-harmony-row button.active {
+  box-shadow: 0 0 0 1.5px #fff, 0 0 0 2.5px var(--cobalt);
+}
+
+
+/* Drag-to-replace image highlight & badge */
+.cv-page.is-drag-over {
+  outline: 2px dashed var(--cobalt);
+  outline-offset: 2px;
+}
+
+.cv-el.is-drop-target {
+  outline: 3px solid var(--cobalt);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px rgba(36, 64, 240, 0.22);
+}
+
+.cv-drop-badge {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 25;
+  padding: 6px 12px;
+  border-radius: 99px;
+  background: rgba(36, 64, 240, 0.94);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 8px 24px rgba(15, 20, 45, 0.35);
+}
+
+.color-pop {
+  max-height: min(440px, calc(100vh - 16px));
+  overflow-y: auto;
+}

@@ -4,13 +4,18 @@ import { GlassButton, GlassCard } from '@/components/liquid-glass';
 import { EditrimIcon } from '../components/EditrimIcon';
 import { PagePreview } from '../components/PagePreview';
 import { CountdownTimerWidget } from '../components/NotesTimerDrawer';
+import { FX_SHORTCUTS, PresentFx, type FxTrigger, type PresentFxHandle } from '../components/PresentFx';
 import { getDesign } from '../lib/storage';
 import type { Design } from '../lib/types';
 
 const SYNC_KEY = (id: string) => `editrim.present.v1.${id}`;
 const SYNC_CHANNEL = (id: string) => `editrim-present-${id}`;
 
-type SyncMessage = { type: 'go' | 'hello'; index: number; source: string; at: number };
+type SyncMessage =
+  | { type: 'go' | 'hello'; index: number; source: string; at: number }
+  | { type: 'fx'; fx: FxTrigger; source: string; at: number }
+  | { type: 'blur'; on: boolean; source: string; at: number }
+  | { type: 'laser'; nx: number; ny: number; source: string; at: number };
 
 function clockText(seconds: number) {
   const safe = Math.max(0, Math.floor(seconds));
@@ -29,11 +34,16 @@ export default function Present() {
   const [design, setDesign] = useState<Design | null>(null);
   const [missing, setMissing] = useState(false);
   const [pageIndex, setPageIndex] = useState(0);
+  const [morphFrom, setMorphFrom] = useState<Design['pages'][number] | null>(null);
   const [vp, setVp] = useState({ w: window.innerWidth, h: window.innerHeight });
   const [controls, setControls] = useState(true);
   const [auto, setAuto] = useState(initialAuto);
   const [autoSpeed, setAutoSpeed] = useState(5);
   const [black, setBlack] = useState(false);
+  const [blurred, setBlurred] = useState(false);
+  const [laserOn, setLaserOn] = useState(false);
+  const [soundOn, setSoundOn] = useState(true);
+  const [fxMenuOpen, setFxMenuOpen] = useState(false);
   const [help, setHelp] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [timerOpen, setTimerOpen] = useState(false);
@@ -41,9 +51,11 @@ export default function Present() {
   const [pageTime, setPageTime] = useState(0);
 
   const pageRef = useRef<HTMLDivElement>(null);
+  const fxRef = useRef<PresentFxHandle>(null);
   const hideTimer = useRef<number | null>(null);
   const indexRef = useRef(0);
   const lastIndexRef = useRef(0);
+  const lastLaserBroadcast = useRef(0);
   const startedAt = useRef(Date.now());
   const channelRef = useRef<BroadcastChannel | null>(null);
   const clientId = useRef(`c_${Math.random().toString(36).slice(2, 10)}`).current;
@@ -90,17 +102,8 @@ export default function Present() {
     };
   }, [nudge]);
 
-  const commit = useCallback(
-    (target: number, broadcast = true) => {
-      if (pages <= 0) return;
-      const next = Math.max(0, Math.min(pages - 1, target));
-      indexRef.current = next;
-      setPageIndex(next);
-      setControls(true);
-      if (hideTimer.current) window.clearTimeout(hideTimer.current);
-      hideTimer.current = window.setTimeout(() => setControls(false), 3000);
-      if (!broadcast) return;
-      const message: SyncMessage = { type: 'go', index: next, source: clientId, at: Date.now() };
+  const broadcastMessage = useCallback(
+    (message: SyncMessage, allowStorage = true) => {
       const channel = channelRef.current;
       if (channel) {
         try {
@@ -108,7 +111,9 @@ export default function Present() {
         } catch {
           // channel closed between renders
         }
-      } else if (id) {
+        return;
+      }
+      if (allowStorage && id) {
         try {
           localStorage.setItem(SYNC_KEY(id), JSON.stringify(message));
         } catch {
@@ -116,7 +121,60 @@ export default function Present() {
         }
       }
     },
-    [pages, clientId, id],
+    [id],
+  );
+
+  const commit = useCallback(
+    (target: number, sendSync = true) => {
+      if (pages <= 0) return;
+      const next = Math.max(0, Math.min(pages - 1, target));
+      const prevIdx = indexRef.current;
+      const prevSlide = visiblePages[prevIdx];
+      const nextSlide = visiblePages[next];
+      setMorphFrom(next !== prevIdx && nextSlide?.transition === 'morph' && prevSlide ? prevSlide : null);
+      indexRef.current = next;
+      setPageIndex(next);
+      setControls(true);
+      if (hideTimer.current) window.clearTimeout(hideTimer.current);
+      hideTimer.current = window.setTimeout(() => setControls(false), 3000);
+      if (!sendSync) return;
+      broadcastMessage({ type: 'go', index: next, source: clientId, at: Date.now() });
+    },
+    [pages, visiblePages, clientId, broadcastMessage],
+  );
+
+  const fireFx = useCallback(
+    (fx: FxTrigger) => {
+      fxRef.current?.trigger(fx);
+      broadcastMessage({ type: 'fx', fx, source: clientId, at: Date.now() });
+    },
+    [broadcastMessage, clientId],
+  );
+
+  const toggleBlur = useCallback(() => {
+    setBlurred(prev => {
+      const next = !prev;
+      broadcastMessage({ type: 'blur', on: next, source: clientId, at: Date.now() });
+      return next;
+    });
+  }, [broadcastMessage, clientId]);
+
+  const handleStagePointerMove = useCallback(
+    (e: React.PointerEvent) => {
+      if (!laserOn || !pageRef.current) return;
+      const r = pageRef.current.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const nx = (e.clientX - r.left) / r.width;
+      const ny = (e.clientY - r.top) / r.height;
+      if (nx < 0 || nx > 1 || ny < 0 || ny > 1) return;
+      fxRef.current?.laser(nx, ny);
+      const now = performance.now();
+      if (now - lastLaserBroadcast.current >= 24) {
+        lastLaserBroadcast.current = now;
+        broadcastMessage({ type: 'laser', nx, ny, source: clientId, at: Date.now() }, false);
+      }
+    },
+    [laserOn, broadcastMessage, clientId],
   );
 
   /* Cross-window sync: BroadcastChannel first, storage events as the fallback. */
@@ -124,33 +182,32 @@ export default function Present() {
     if (!id || pages <= 0) return;
     const channelName = SYNC_CHANNEL(id);
 
-    const send = (message: SyncMessage) => {
-      const channel = channelRef.current;
-      if (channel) {
-        try {
-          channel.postMessage(message);
-        } catch {
-          // channel closed between renders
-        }
-        return;
-      }
-      try {
-        localStorage.setItem(SYNC_KEY(id), JSON.stringify(message));
-      } catch {
-        // storage may be unavailable in private browsing
-      }
-    };
-
     const applyRemote = (raw: unknown) => {
       if (!raw || typeof raw !== 'object') return;
-      const message = raw as { type?: unknown; index?: unknown; source?: unknown };
+      const message = raw as Partial<SyncMessage> & { index?: unknown };
       if (message.source === clientId) return;
       if (message.type === 'hello') {
-        send({ type: 'go', index: indexRef.current, source: clientId, at: Date.now() });
+        broadcastMessage({ type: 'go', index: indexRef.current, source: clientId, at: Date.now() });
+        return;
+      }
+      if (message.type === 'fx' && message.fx) {
+        fxRef.current?.trigger(message.fx);
+        return;
+      }
+      if (message.type === 'blur' && typeof message.on === 'boolean') {
+        setBlurred(message.on);
+        return;
+      }
+      if (message.type === 'laser' && typeof message.nx === 'number' && typeof message.ny === 'number') {
+        fxRef.current?.laser(message.nx, message.ny);
         return;
       }
       if (message.type !== 'go' || typeof message.index !== 'number' || !Number.isFinite(message.index)) return;
       const next = Math.max(0, Math.min(pages - 1, Math.round(message.index)));
+      const prevIdx = indexRef.current;
+      const prevSlide = visiblePages[prevIdx];
+      const nextSlide = visiblePages[next];
+      setMorphFrom(next !== prevIdx && nextSlide?.transition === 'morph' && prevSlide ? prevSlide : null);
       indexRef.current = next;
       setPageIndex(next);
       setControls(true);
@@ -164,7 +221,7 @@ export default function Present() {
       channelRef.current = channel;
     }
     if (presenter) {
-      send({ type: 'hello', index: indexRef.current, source: clientId, at: Date.now() });
+      broadcastMessage({ type: 'hello', index: indexRef.current, source: clientId, at: Date.now() });
     }
 
     const onStorage = (event: StorageEvent) => {
@@ -186,7 +243,7 @@ export default function Present() {
       }
       window.removeEventListener('storage', onStorage);
     };
-  }, [id, pages, presenter, clientId]);
+  }, [id, pages, presenter, clientId, broadcastMessage]);
 
   /* Autoplay: configurable speed per page, loops. */
   useEffect(() => {
@@ -268,6 +325,7 @@ export default function Present() {
       if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const key = event.key;
+      const lower = key.toLowerCase();
       if (key === 'ArrowRight' || key === ' ' || key === 'PageDown') {
         event.preventDefault();
         commit(indexRef.current + 1);
@@ -285,32 +343,75 @@ export default function Present() {
         commit(pages - 1);
         nudge();
       } else if (key === 'Escape') {
-        if (help) setHelp(false);
+        if (fxMenuOpen) setFxMenuOpen(false);
+        else if (help) setHelp(false);
         else if (notesOpen) setNotesOpen(false);
         else if (black) setBlack(false);
+        else if (blurred) toggleBlur();
+        else if (laserOn) setLaserOn(false);
         else if (presenter) closeWindow();
         else navigate(`/editor/${id}`);
       } else if (key === '?') {
         event.preventDefault();
         if (!event.repeat) setHelp(v => !v);
         nudge();
-      } else if (key.toLowerCase() === 'b') {
+      } else if (lower === 'b' && event.shiftKey) {
+        event.preventDefault();
+        if (!event.repeat) toggleBlur();
+        nudge();
+      } else if (lower === 'b') {
         if (!event.repeat) setBlack(v => !v);
         nudge();
-      } else if (key.toLowerCase() === 'n') {
+      } else if (lower === 'c') {
+        if (!event.repeat) fireFx({ kind: 'confetti' });
+        nudge();
+      } else if (lower === 'd') {
+        if (!event.repeat) fireFx({ kind: 'drumroll' });
+        nudge();
+      } else if (lower === 'o') {
+        if (!event.repeat) fireFx({ kind: 'bubbles' });
+        nudge();
+      } else if (lower === 'u') {
+        if (!event.repeat) fireFx({ kind: 'curtain' });
+        nudge();
+      } else if (lower === 'q') {
+        if (!event.repeat) fireFx({ kind: 'quiet' });
+        nudge();
+      } else if (lower === 'm') {
+        if (!event.repeat) fireFx({ kind: 'micdrop' });
+        nudge();
+      } else if (lower === 'l') {
+        if (!event.repeat) setLaserOn(v => !v);
+        nudge();
+      } else if (lower === 's') {
+        if (!event.repeat) setSoundOn(v => !v);
+        nudge();
+      } else if (lower === 'x') {
+        if (!event.repeat) {
+          fireFx({ kind: 'clear' });
+          if (blurred) toggleBlur();
+        }
+        nudge();
+      } else if (/^[1-9]$/.test(key)) {
+        if (!event.repeat) fireFx({ kind: 'timer', minutes: Number(key) });
+        nudge();
+      } else if (key === '0') {
+        if (!event.repeat) fireFx({ kind: 'timer', minutes: 0 });
+        nudge();
+      } else if (lower === 'n') {
         if (!event.repeat && !presenter) setNotesOpen(v => !v);
         nudge();
-      } else if (key.toLowerCase() === 'a') {
+      } else if (lower === 'a') {
         if (!event.repeat) setAuto(v => !v);
         nudge();
-      } else if (key.toLowerCase() === 'f') {
+      } else if (lower === 'f') {
         if (!event.repeat) toggleFullscreen();
         nudge();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [commit, pages, nudge, help, notesOpen, black, presenter, closeWindow, navigate, id, toggleFullscreen]);
+  }, [commit, pages, nudge, fxMenuOpen, help, notesOpen, black, blurred, laserOn, presenter, closeWindow, navigate, id, toggleFullscreen, toggleBlur, fireFx]);
 
   if (missing) {
     return (
@@ -343,7 +444,7 @@ export default function Present() {
 
   const helpPanel = help ? (
     <div className="present-help-scrim" onClick={() => setHelp(false)}>
-      <div className="present-help" role="dialog" aria-label="Keyboard shortcuts" onClick={e => e.stopPropagation()}>
+      <GlassCard blur={12} tint={0.82} material="tinted" className="present-help rounded-[20px] bg-[#121620]/80 text-[#f4f1ea]" role="dialog" aria-label="Keyboard shortcuts" onClick={e => e.stopPropagation()}>
         <header>
           <h2>Shortcuts</h2>
           <button className="present-tool" onClick={() => setHelp(false)} title="Close (Esc)">
@@ -358,7 +459,16 @@ export default function Present() {
         <div className="present-help-row"><span>Notes</span><span className="present-help-keys"><kbd>N</kbd></span></div>
         <div className="present-help-row"><span>Fullscreen</span><span className="present-help-keys"><kbd>F</kbd></span></div>
         <div className="present-help-row"><span>Exit</span><span className="present-help-keys"><kbd>Esc</kbd></span></div>
-      </div>
+        <div className="present-help-subhead">Magic shortcuts</div>
+        <div className="present-help-fx-grid">
+          {FX_SHORTCUTS.map(item => (
+            <div key={item.key} className="present-help-row is-compact">
+              <span>{item.label}</span>
+              <span className="present-help-keys"><kbd>{item.key}</kbd></span>
+            </div>
+          ))}
+        </div>
+      </GlassCard>
     </div>
   ) : null;
 
@@ -375,7 +485,7 @@ export default function Present() {
     }
 
     return (
-      <div className="present present-presenter">
+      <div className={`present present-presenter ${laserOn ? 'is-laser' : ''}`}>
         <header className="presenter-top">
           <div className="presenter-top-left">
             <span className="presenter-mark"><EditrimIcon name="present" size={14} /></span>
@@ -391,15 +501,20 @@ export default function Present() {
         </header>
 
         <div className="presenter-body">
-          <section className={`presenter-stage ${black ? 'is-blank' : ''}`} onClick={black ? () => setBlack(false) : undefined}>
-            <div ref={pageRef} className="present-page" data-transition={transition} style={{ width: pw, height: ph }}>
+          <section
+            className={`presenter-stage ${black ? 'is-blank' : ''}`}
+            onClick={black ? () => setBlack(false) : undefined}
+            onPointerMove={handleStagePointerMove}
+          >
+            <div ref={pageRef} className={`present-page ${blurred ? 'is-blurred' : ''}`} data-transition={transition} style={{ width: pw, height: ph }}>
               <PagePreview
                 page={page}
                 size={design.size}
+                morphFrom={transition === 'morph' ? morphFrom : null}
                 time={page.elements.some(e => e.animation) ? pageTime : undefined}
                 interactiveLinks
                 onNavigatePage={pid => {
-                  const idx = design.pages.findIndex(pp => pp.id === pid);
+                  const idx = visiblePages.findIndex(pp => pp.id === pid);
                   if (idx >= 0) commit(idx);
                 }}
               />
@@ -437,17 +552,31 @@ export default function Present() {
             </div>
 
             <div className="presenter-controls">
-              <button className="btn btn-secondary btn-sm" onClick={() => commit(index - 1)} disabled={index === 0}>
-                <EditrimIcon name="chevronLeft" size={14} /> Previous
-              </button>
-              <button className="btn btn-primary btn-sm" onClick={() => commit(index + 1)} disabled={index === total - 1}>
-                Next <EditrimIcon name="chevronRight" size={14} />
-              </button>
+              <GlassButton material="clear" size="sm" pull={false} icon={<EditrimIcon name="chevronLeft" size={14} />} iconPosition="start" onClick={() => commit(index - 1)} disabled={index === 0}>
+                Previous
+              </GlassButton>
+              <GlassButton material="tinted" size="sm" pull={false} className="bg-[#2440F0] text-white" icon={<EditrimIcon name="chevronRight" size={14} />} iconPosition="end" onClick={() => commit(index + 1)} disabled={index === total - 1}>
+                Next
+              </GlassButton>
+            </div>
+
+            <div className="presenter-fx-grid" aria-label="Live audience effects">
+              <button type="button" className="presenter-tool" onClick={() => fireFx({ kind: 'confetti' })} title="Confetti (C)">🎉 Confetti <kbd>C</kbd></button>
+              <button type="button" className="presenter-tool" onClick={() => fireFx({ kind: 'drumroll' })} title="Drumroll (D)">🥁 Drumroll <kbd>D</kbd></button>
+              <button type="button" className="presenter-tool" onClick={() => fireFx({ kind: 'bubbles' })} title="Bubbles (O)">🫧 Bubbles <kbd>O</kbd></button>
+              <button type="button" className="presenter-tool" onClick={() => fireFx({ kind: 'curtain' })} title="Curtain (U)">🎭 Curtain <kbd>U</kbd></button>
+              <button type="button" className="presenter-tool" onClick={() => fireFx({ kind: 'quiet' })} title="Quiet (Q)">🤫 Quiet <kbd>Q</kbd></button>
+              <button type="button" className="presenter-tool" onClick={() => fireFx({ kind: 'micdrop' })} title="Mic drop (M)">🎤 Mic drop <kbd>M</kbd></button>
+              <button type="button" className={`presenter-tool ${blurred ? 'is-on' : ''}`} onClick={toggleBlur} title="Blur slide (Shift+B)">Blur <kbd>⇧B</kbd></button>
+              <button type="button" className={`presenter-tool ${laserOn ? 'is-on' : ''}`} onClick={() => setLaserOn(v => !v)} title="Laser pointer (L)">🔴 Laser <kbd>L</kbd></button>
             </div>
 
             <div className="presenter-tools">
               <button className={`presenter-tool ${black ? 'is-on' : ''}`} onClick={() => setBlack(v => !v)} title="Black screen (B)">
                 <EditrimIcon name="moon" size={14} /> Black
+              </button>
+              <button className={`presenter-tool ${soundOn ? 'is-on' : ''}`} onClick={() => setSoundOn(v => !v)} title="Sound effects (S)">
+                {soundOn ? '🔊 Sound' : '🔇 Muted'}
               </button>
               <button className="presenter-tool" onClick={openAudience} title="Open audience window">
                 <EditrimIcon name="external" size={14} /> Audience
@@ -459,6 +588,7 @@ export default function Present() {
           </aside>
         </div>
 
+        <PresentFx ref={fxRef} pageRef={pageRef} sound={soundOn} />
         {helpPanel}
       </div>
     );
@@ -477,19 +607,21 @@ export default function Present() {
 
   return (
     <div
-      className={`present ${controls ? 'show-controls' : ''} ${black ? 'is-black' : ''}`}
+      className={`present ${controls ? 'show-controls' : ''} ${black ? 'is-black' : ''} ${laserOn ? 'is-laser' : ''}`}
       onMouseMove={nudge}
-      onClick={nudge}
+      onPointerMove={handleStagePointerMove}
+      onClick={() => { nudge(); setFxMenuOpen(false); }}
     >
       <div className="present-stage">
-        <div ref={pageRef} className="present-page" data-transition={transition} style={{ width: w, height: h }}>
+        <div ref={pageRef} className={`present-page ${blurred ? 'is-blurred' : ''}`} data-transition={transition} style={{ width: w, height: h }}>
           <PagePreview
             page={page}
             size={design.size}
+            morphFrom={transition === 'morph' ? morphFrom : null}
             time={page.elements.some(e => e.animation) ? pageTime : undefined}
             interactiveLinks
             onNavigatePage={pid => {
-              const idx = design.pages.findIndex(pp => pp.id === pid);
+              const idx = visiblePages.findIndex(pp => pp.id === pid);
               if (idx >= 0) commit(idx);
             }}
             ariaLabel={`${design.title}, page ${index + 1}`}
@@ -568,6 +700,20 @@ export default function Present() {
         <span className="present-title">{design.title}</span>
         <div className="present-tools">
           <button
+            className={`present-tool ${laserOn ? 'is-on' : ''}`}
+            onClick={() => setLaserOn(v => !v)}
+            title="Laser pointer (L)"
+          >
+            <span className="present-laser-dot" aria-hidden="true" />
+          </button>
+          <button
+            className={`present-tool ${fxMenuOpen ? 'is-on' : ''}`}
+            onClick={() => setFxMenuOpen(v => !v)}
+            title="Magic effects (C confetti, D drumroll, O bubbles…)"
+          >
+            <EditrimIcon name="spark" size={15} />
+          </button>
+          <button
             className={`present-tool ${timerOpen ? 'is-on' : ''}`}
             onClick={() => setTimerOpen(v => !v)}
             title="Countdown timer"
@@ -599,17 +745,43 @@ export default function Present() {
         </div>
       </GlassCard>
 
+      {fxMenuOpen && (
+        <GlassCard blur={10} tint={0.82} material="tinted" className="present-fx-pop rounded-[20px] bg-[#121620]/88 text-[#f4f1ea]" onClick={e => e.stopPropagation()}>
+          <div className="present-fx-head">
+            <span>Magic shortcuts</span>
+            <button type="button" onClick={() => setSoundOn(v => !v)} title="Toggle sound (S)">
+              {soundOn ? '🔊 Sound on' : '🔇 Muted'}
+            </button>
+          </div>
+          <div className="present-fx-grid">
+            <button type="button" onClick={() => { fireFx({ kind: 'confetti' }); setFxMenuOpen(false); }}>🎉 Confetti <kbd>C</kbd></button>
+            <button type="button" onClick={() => { fireFx({ kind: 'drumroll' }); setFxMenuOpen(false); }}>🥁 Drumroll <kbd>D</kbd></button>
+            <button type="button" onClick={() => { fireFx({ kind: 'bubbles' }); setFxMenuOpen(false); }}>🫧 Bubbles <kbd>O</kbd></button>
+            <button type="button" onClick={() => { fireFx({ kind: 'curtain' }); setFxMenuOpen(false); }}>🎭 Curtain <kbd>U</kbd></button>
+            <button type="button" onClick={() => { fireFx({ kind: 'quiet' }); setFxMenuOpen(false); }}>🤫 Quiet <kbd>Q</kbd></button>
+            <button type="button" onClick={() => { fireFx({ kind: 'micdrop' }); setFxMenuOpen(false); }}>🎤 Mic drop <kbd>M</kbd></button>
+            <button type="button" className={blurred ? 'is-on' : ''} onClick={toggleBlur}>🌫 Blur slide <kbd>⇧B</kbd></button>
+            <button type="button" onClick={() => { fireFx({ kind: 'timer', minutes: 1 }); setFxMenuOpen(false); }}>⏱ 1 min timer <kbd>1–9</kbd></button>
+          </div>
+          <div className="present-fx-foot">
+            <button type="button" onClick={() => { fireFx({ kind: 'clear' }); if (blurred) toggleBlur(); setFxMenuOpen(false); }}>
+              Clear effects <kbd>X</kbd>
+            </button>
+          </div>
+        </GlassCard>
+      )}
+
       {controls && (
         <div className="present-hint">
           <span><kbd>←</kbd><kbd>→</kbd> navigate</span>
-          <span><kbd>N</kbd> notes</span>
-          <span><kbd>B</kbd> black</span>
-          <span><kbd>?</kbd> shortcuts</span>
+          <span><kbd>C</kbd> confetti</span>
+          <span><kbd>L</kbd> laser</span>
+          <span><kbd>?</kbd> all keys</span>
         </div>
       )}
 
       {notesOpen && (
-        <aside className="present-notes" onClick={e => e.stopPropagation()}>
+        <GlassCard blur={10} tint={0.78} material="tinted" className="present-notes rounded-[20px] bg-[#121620]/82 text-[#f4f1ea]" onClick={e => e.stopPropagation()}>
           <header>
             <span><EditrimIcon name="comment" size={12} /> Notes</span>
             <button className="present-tool" onClick={() => setNotesOpen(false)} title="Close notes">
@@ -617,12 +789,13 @@ export default function Present() {
             </button>
           </header>
           <p>{notes || 'No notes for this page.'}</p>
-        </aside>
+        </GlassCard>
       )}
 
       {helpPanel}
 
       <CountdownTimerWidget open={timerOpen} onClose={() => setTimerOpen(false)} />
+      <PresentFx ref={fxRef} pageRef={pageRef} sound={soundOn} />
 
       {black && (
         <div

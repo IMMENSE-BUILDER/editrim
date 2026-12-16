@@ -1078,3 +1078,395 @@ body:has(.present) .toast-stack {
     bottom: 64px;
   }
 }
+
+
+/* ---------------- Presenter magic FX, laser & blur ---------------- */
+.present-page .page-preview {
+  transition: filter 260ms ease;
+}
+
+.present-page.is-blurred .page-preview {
+  filter: blur(18px) brightness(0.84);
+}
+
+.present.is-laser .present-stage,
+.present.is-laser .presenter-stage {
+  cursor: none;
+}
+
+.present-laser-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 99px;
+  background: #ff3b3b;
+  box-shadow: 0 0 8px rgba(255, 59, 59, 0.9);
+}
+
+.pfx-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 45;
+  overflow: hidden;
+}
+
+.pfx-confetti,
+.pfx-laser {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.pfx-laser {
+  z-index: 6;
+}
+
+/* Drumroll spotlight */
+.pfx-drumroll {
+  position: absolute;
+  inset: 0;
+}
+
+.pfx-spot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(72vw, 720px);
+  height: min(72vh, 520px);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 224, 130, 0.24) 0%, rgba(255, 190, 90, 0.08) 45%, transparent 72%);
+  animation: pfx-spot-pulse 2.35s ease-in-out both;
+}
+
+.pfx-flash {
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 250, 225, 0.42);
+  opacity: 0;
+  animation: pfx-flash-hit 1.4s 2.28s ease-out both;
+}
+
+@keyframes pfx-spot-pulse {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.7); }
+  20%, 88% { opacity: 1; transform: translate(-50%, -50%) scale(1.06); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.25); }
+}
+
+@keyframes pfx-flash-hit {
+  0% { opacity: 0.72; }
+  100% { opacity: 0; }
+}
+
+/* Bubbles */
+.pfx-bubbles {
+  position: absolute;
+  inset: 0;
+}
+
+.pfx-bubbles span {
+  position: absolute;
+  bottom: -90px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.65), rgba(145, 210, 255, 0.16) 55%, rgba(255, 160, 240, 0.2) 85%, transparent);
+  box-shadow: inset -4px -6px 12px rgba(255, 255, 255, 0.22);
+  animation: pfx-bubble-rise 4s ease-in both;
+}
+
+@keyframes pfx-bubble-rise {
+  0% { transform: translate(0, 0) scale(0.6); opacity: 0; }
+  12% { opacity: 0.9; }
+  85% { opacity: 0.85; }
+  100% { transform: translate(var(--drift, 20px), -118vh) scale(1.1); opacity: 0; }
+}
+
+/* Curtain call */
+.pfx-curtain {
+  position: absolute;
+  inset: 0;
+}
+
+.pfx-curtain-half {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 52%;
+  background:
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.34) 0 14px, rgba(255, 255, 255, 0.06) 14px 24px, rgba(0, 0, 0, 0.26) 24px 36px),
+    linear-gradient(180deg, #5e0d1b 0%, #8f162b 45%, #460913 100%);
+  box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.55);
+}
+
+.pfx-curtain-half.is-left {
+  left: 0;
+  animation: pfx-curtain-l 3.5s cubic-bezier(0.35, 0, 0.2, 1) both;
+}
+
+.pfx-curtain-half.is-right {
+  right: 0;
+  animation: pfx-curtain-r 3.5s cubic-bezier(0.35, 0, 0.2, 1) both;
+}
+
+.pfx-curtain-valance {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 32px;
+  background: linear-gradient(180deg, #3c0711, #6e1020);
+  border-bottom: 3px solid #d4af37;
+  animation: pfx-valance 3.5s ease both;
+}
+
+@keyframes pfx-curtain-l {
+  0% { transform: translateX(-102%); }
+  22%, 62% { transform: translateX(0); }
+  100% { transform: translateX(-102%); }
+}
+
+@keyframes pfx-curtain-r {
+  0% { transform: translateX(102%); }
+  22%, 62% { transform: translateX(0); }
+  100% { transform: translateX(102%); }
+}
+
+@keyframes pfx-valance {
+  0%, 100% { opacity: 0; transform: translateY(-100%); }
+  16%, 72% { opacity: 1; transform: translateY(0); }
+}
+
+/* Quiet please */
+.pfx-quiet {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  animation: pfx-quiet-pop 2.75s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.pfx-quiet-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 26px 40px;
+  border-radius: 28px;
+  background: rgba(16, 17, 24, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(18px);
+  color: #f4f1ea;
+}
+
+.pfx-quiet-emoji {
+  font-size: 68px;
+  line-height: 1;
+}
+
+.pfx-quiet-card strong {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+@keyframes pfx-quiet-pop {
+  0% { opacity: 0; transform: scale(0.8); }
+  15%, 78% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.06); }
+}
+
+/* Mic drop */
+.pfx-micdrop {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.pfx-mic {
+  filter: drop-shadow(0 18px 28px rgba(0, 0, 0, 0.65));
+  animation: pfx-mic-fall 3.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.pfx-micdrop-dim {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, transparent 28%, rgba(0, 0, 0, 0.55) 100%);
+  animation: pfx-quiet-pop 3.3s ease both;
+}
+
+@keyframes pfx-mic-fall {
+  0% { opacity: 0; transform: translateY(-48vh) rotate(-14deg); }
+  18% { opacity: 1; transform: translateY(-4vh) rotate(0deg); }
+  34% { transform: translateY(34vh) rotate(16deg); }
+  45% { transform: translateY(24vh) rotate(24deg); }
+  56% { transform: translateY(36vh) rotate(32deg); opacity: 1; }
+  88% { transform: translateY(36vh) rotate(32deg); opacity: 1; }
+  100% { transform: translateY(52vh) rotate(36deg); opacity: 0; }
+}
+
+/* Stage countdown pill (keys 1-9) */
+.pfx-timer {
+  position: fixed;
+  top: 20px;
+  left: 22px;
+  z-index: 48;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 14px 6px 9px;
+  border-radius: 99px;
+  background: rgba(14, 15, 22, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f4f1ea;
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.pfx-timer.is-urgent {
+  color: #ff6a46;
+  border-color: rgba(255, 106, 70, 0.45);
+}
+
+.pfx-timer.is-up {
+  color: #d8f55a;
+  border-color: rgba(216, 245, 90, 0.45);
+  animation: pfx-quiet-pop 3.9s ease both;
+}
+
+/* Audience Magic FX popover & Presenter FX buttons */
+.present-fx-pop {
+  position: fixed;
+  bottom: 74px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(360px, calc(100vw - 24px));
+  padding: 12px;
+  z-index: 35;
+}
+
+.present-fx-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 9px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgba(244, 241, 234, 0.65);
+}
+
+.present-fx-head button {
+  padding: 3px 8px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #f4f1ea;
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.present-fx-grid,
+.presenter-fx-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.present-fx-grid button,
+.presenter-fx-grid button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 9px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #f4f1ea;
+  font-size: 11.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.present-fx-grid button:hover,
+.presenter-fx-grid button:hover {
+  background: rgba(255, 255, 255, 0.13);
+}
+
+.present-fx-grid button.is-on,
+.presenter-fx-grid button.is-on {
+  background: rgba(36, 64, 240, 0.45);
+  border-color: rgba(91, 124, 255, 0.65);
+}
+
+.present-fx-grid kbd,
+.presenter-fx-grid kbd {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.35);
+  font-size: 10px;
+  color: rgba(244, 241, 234, 0.72);
+}
+
+.present-fx-foot {
+  margin-top: 8px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.present-fx-foot button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 11px;
+  color: rgba(244, 241, 234, 0.78);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.present-help-subhead {
+  margin: 12px 0 6px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: rgba(244, 241, 234, 0.58);
+}
+
+.present-help-fx-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 14px;
+}
+
+.present-help-row.is-compact {
+  padding: 3px 0;
+  font-size: 11px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pfx-spot,
+  .pfx-flash,
+  .pfx-bubbles span,
+  .pfx-curtain-half,
+  .pfx-curtain-valance,
+  .pfx-quiet,
+  .pfx-mic,
+  .pfx-micdrop-dim,
+  .pfx-timer.is-up {
+    animation: none !important;
+  }
+}

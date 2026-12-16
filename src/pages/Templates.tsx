@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { GlassButton, GlassCard } from '@/components/liquid-glass';
+import { GlassButton, GlassCard, GlassTabs } from '@/components/liquid-glass';
 
 import { SiteHeader, SiteFooter } from '../components/SiteChrome';
 import { TemplateCard } from '../components/TemplateCard';
@@ -146,21 +146,19 @@ export default function Templates() {
         <div className="gallery-facets" aria-label="Additional template filters">
           <div className="gallery-facet-group">
             <span className="gallery-facet-label">Format</span>
-            {([
-              ['all', 'Any'],
-              ['portrait', 'Portrait'],
-              ['square', 'Square'],
-              ['landscape', 'Landscape'],
-            ] as [RatioFilter, string][]).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                className={`gallery-chip ${ratio === id ? 'active' : ''}`}
-                onClick={() => setRatio(id)}
-              >
-                {label}
-              </button>
-            ))}
+            <GlassTabs<RatioFilter>
+              size="sm"
+              className="gallery-format-tabs"
+              aria-label="Format filter"
+              value={ratio}
+              onValueChange={setRatio}
+              options={[
+                { value: 'all', label: 'Any' },
+                { value: 'portrait', label: 'Portrait' },
+                { value: 'square', label: 'Square' },
+                { value: 'landscape', label: 'Landscape' },
+              ]}
+            />
           </div>
 
           <div className="gallery-facet-group">
@@ -178,13 +176,15 @@ export default function Templates() {
               />
             ))}
             {hasExtraFilters && (
-              <button
-                type="button"
-                className="gallery-chip is-clear"
+              <GlassButton
+                material="clear"
+                size="sm"
+                pull={false}
+                className="gallery-chip is-clear !h-7 !px-3"
                 onClick={() => { setRatio('all'); setColorFilter(null); }}
               >
                 Reset
-              </button>
+              </GlassButton>
             )}
           </div>
         </div>
