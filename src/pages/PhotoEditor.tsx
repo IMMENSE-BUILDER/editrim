@@ -1,3 +1,4 @@
+import { useContextActions } from '../components/ContextActions';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -570,6 +571,7 @@ export default function PhotoEditor() {
   };
 
   const onCropPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
     const target = event.target as HTMLElement;
     const handle = (target.closest('[data-handle]')?.getAttribute('data-handle') ?? null) as CropHandle | null;
     if (!handle) return;
@@ -633,6 +635,7 @@ export default function PhotoEditor() {
   };
 
   const onTextPointerDown = (event: React.PointerEvent<HTMLDivElement>, layer: PhotoTextLayer) => {
+    if (event.button !== 0) return;
     event.stopPropagation();
     const point = pointerPosition(event);
     setSelectedTextId(layer.id);
@@ -693,6 +696,53 @@ export default function PhotoEditor() {
     setSelectedTextId(null);
     toast('Reset');
   };
+
+  const actions = useContextActions();
+  const textMenu = (layer: PhotoTextLayer) => actions(layer.text || 'Text layer', () => {
+    setSelectedTextId(layer.id);
+    const current = settingsRef.current;
+    const others = current.text.filter(item => item.id !== layer.id);
+    return [
+      { icon: 'duplicate', label: 'Duplicate text', run: () => {
+        const copy = { ...layer, id: createTextLayer(layer.text).id, y: layer.y > 0.92 ? layer.y - 0.06 : layer.y + 0.06 };
+        applySettings({ ...current, text: [...current.text, copy] });
+        setSelectedTextId(copy.id);
+      } },
+      { icon: 'alignCenter', label: 'Center on photo', run: () => updateTextLayer(layer.id, { x: 0.5, y: 0.5, align: 'center' }) },
+      { icon: 'rotate', label: 'Reset rotation', disabled: !layer.rotation, run: () => updateTextLayer(layer.id, { rotation: 0 }) },
+      null,
+      { icon: 'layerFront', label: 'Bring to front', disabled: current.text.at(-1)?.id === layer.id,
+        run: () => applySettings({ ...current, text: [...others, layer] }) },
+      { icon: 'layerBack', label: 'Send to back', disabled: current.text[0]?.id === layer.id,
+        run: () => applySettings({ ...current, text: [layer, ...others] }) },
+      null,
+      { icon: 'trash', label: 'Delete text', danger: true, run: () => removeText(layer.id) },
+    ];
+  });
+
+  const photoMenu = actions(image ? name : 'Photo editor', () => {
+    const choose = { icon: 'upload' as const, label: image ? 'Import another photo' : 'Import photo',
+      disabled: loading, run: () => fileInputRef.current?.click() };
+    if (!image) return [choose];
+    return [
+      { icon: 'crop', label: 'Crop photo', run: () => setMode('crop') },
+      { icon: 'sliders', label: 'Adjust image', run: () => setMode('adjust') },
+      { icon: 'palette', label: 'Filters', run: () => setMode('filters') },
+      { icon: 'text', label: 'Add text', run: addText },
+      null,
+      { icon: 'rotate', label: 'Rotate left', run: () => rotateImage(-1) },
+      { icon: 'rotate', label: 'Rotate right', run: () => rotateImage(1) },
+      { icon: 'flipX', label: 'Flip horizontal', run: () => flipImage('x') },
+      { icon: 'flipY', label: 'Flip vertical', run: () => flipImage('y') },
+      null,
+      { icon: 'undo', label: 'Undo', shortcut: 'Ctrl+Z', disabled: !historyState.canUndo, run: undo },
+      { icon: 'redo', label: 'Redo', shortcut: 'Ctrl+Y', disabled: !historyState.canRedo, run: redo },
+      { icon: 'refresh', label: 'Reset edits', run: resetAll },
+      null,
+      choose,
+      { icon: 'download', label: 'Export photo', run: () => setExportOpen(true) },
+    ];
+  });
 
   const activeAspectRatio = aspectRatio(aspect);
   const fitScale = useMemo(() => {
@@ -816,7 +866,7 @@ export default function PhotoEditor() {
           </GlassButtonGroup>
         </nav>
 
-        <main className="ph-stage" ref={stageRef}>
+        <main className="ph-stage" ref={stageRef} tabIndex={0} aria-label="Photo canvas" {...photoMenu}>
           {!image ? (
             <GlassCard blur={8} tint={0.62} className={`ph-empty rounded-[24px] ${loading ? 'is-loading' : ''}`}>
               <span className="ph-empty-mark"><EditrimIcon name="photo" size={30} /></span>
@@ -871,7 +921,7 @@ export default function PhotoEditor() {
                     <div
                       key={layer.id}
                       className={`ph-text-box ${selectedTextId === layer.id ? 'is-selected' : ''}`}
-                      data-text-id={layer.id}
+                      data-text-id={layer.id} tabIndex={0} {...textMenu(layer)}
                       style={{
                         left: `${layer.x * 100}%`,
                         top: `${layer.y * 100}%`,
@@ -1069,6 +1119,7 @@ export default function PhotoEditor() {
                       {settings.text.map(layer => (
                         <div
                           key={layer.id}
+                          tabIndex={0} {...textMenu(layer)}
                           className={`ph-text-item ${selectedTextId === layer.id ? 'is-active' : ''}`}
                           onClick={() => setSelectedTextId(layer.id)}
                         >

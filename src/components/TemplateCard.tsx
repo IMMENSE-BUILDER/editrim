@@ -1,5 +1,6 @@
+import { useContextActions } from './ContextActions';
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import type { Template } from '../lib/types';
 import { PagePreview } from './PagePreview';
 import { FormatGlyph } from './FormatGlyph';
@@ -11,6 +12,7 @@ export function TemplateCard({
   className = '',
   stack = false,
   lazy = false,
+  onPreview,
 }: {
   template: Template;
   to: string;
@@ -18,7 +20,10 @@ export function TemplateCard({
   className?: string;
   stack?: boolean;
   lazy?: boolean;
+  onPreview?: () => void;
 }) {
+  const actions = useContextActions();
+  const navigate = useNavigate();
   const isLarge = className.includes('is-large');
   const stackable = stack || (template.pages.length > 1 && template.size.width > template.size.height);
   const frameRatio = isLarge ? 1.6 : 0.8;
@@ -46,7 +51,13 @@ export function TemplateCard({
   }, [lazy, previewReady]);
 
   return (
-    <Link ref={cardRef} to={to} className={`template-card ${className}`} aria-label={`${template.name} template`}>
+    <Link ref={cardRef} to={to} className={`template-card ${className}`} aria-label={`${template.name} template`}
+      {...actions(template.name, () => [
+        { icon: 'pencil', label: 'Use this template', run: () => navigate(to) },
+        !!onPreview && { icon: 'eye', label: 'Preview template', run: onPreview },
+        { icon: 'external', label: 'Open in new tab', run: () => window.open(to, '_blank', 'noopener') },
+      ])}
+    >
       <div className="template-card-preview">
         {!previewReady ? (
           <span className="template-preview-placeholder" aria-hidden="true" />

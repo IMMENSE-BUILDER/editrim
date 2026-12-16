@@ -1,5 +1,6 @@
+import { useContextActions, type MenuItems, type MenuPoint } from '../components/ContextActions';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassCard } from '@/components/liquid-glass';
 import {
@@ -239,7 +240,10 @@ function EditorWorkspace({ initial }: { initial: Design }) {
       // Private browsing can reject storage; the choice still applies for this session.
     }
   }, [density]);
-  const [pageMenu, setPageMenu] = useState<{ index: number; x: number; top: number } | null>(null);
+  const actions = useContextActions();
+  const [menuDraft, setMenuDraft] = useState<{
+    label: string; value: string; duration?: boolean; save: (value: string) => void;
+  } | null>(null);
   const [contextMenu, setContextMenu] = useState<CanvasMenuState | null>(null);
   const [styleClipboard, setStyleClipboard] = useState<StylePayload | null>(null);
   const [clipboardHas, setClipboardHas] = useState(false);
@@ -452,19 +456,19 @@ function EditorWorkspace({ initial }: { initial: Design }) {
     setContextMenu(null);
   }, []);
 
-  const openElementMenu = useCallback((e: ReactMouseEvent, el: El) => {
+  const openElementMenu = useCallback((point: MenuPoint, el: El, fromLayers = false) => {
     let ids = store.selectedIds;
-    if (el.groupId) {
+    if (el.groupId && !fromLayers) {
       ids = store.page.elements.filter(item => item.groupId === el.groupId && !item.hidden).map(item => item.id);
     } else if (!store.selectedIds.includes(el.id)) {
       ids = [el.id];
     }
     store.setSelectedIds(ids);
-    setContextMenu({ kind: 'element', x: e.clientX, y: e.clientY, elementId: el.id });
+    setContextMenu({ ...point, kind: 'element', elementId: el.id });
   }, [store]);
 
-  const openCanvasMenu = useCallback((e: ReactMouseEvent, point: Point) => {
-    setContextMenu({ kind: 'page', x: e.clientX, y: e.clientY, pagePoint: point });
+  const openCanvasMenu = useCallback((position: MenuPoint, point: Point) => {
+    setContextMenu({ ...position, kind: 'page', pagePoint: point });
   }, []);
 
   useEffect(() => {
@@ -678,7 +682,6 @@ function EditorWorkspace({ initial }: { initial: Design }) {
         }
         store.setSelectedIds([]);
         store.setEditingId(null);
-        setPageMenu(null);
         setContextMenu(null);
         setPresentMenuOpen(false);
         return;
@@ -764,21 +767,53 @@ function EditorWorkspace({ initial }: { initial: Design }) {
     toast('Background image detached onto canvas');
   }, [store, design.size, toast]);
 
-  const copyPageStyle = useCallback(() => {
-    void paletteFromElements(store.page.elements).then(palette => {
-      setPageStyleClipboard({ background: structuredClone(store.page.background), palette });
+  const copyPageStyle = useCallback((page = store.page) => {
+    void paletteFromElements(page.elements).then(palette => {
+      setPageStyleClipboard({ background: structuredClone(page.background), palette });
       toast('Copied page style');
     });
   }, [store.page, toast]);
 
-  const pastePageStyle = useCallback(() => {
+  const pastePageStyle = useCallback((page = store.page) => {
     if (!pageStyleClipboard) return;
-    store.updatePage(p => ({
-      ...applyPaletteToPage(p, pageStyleClipboard.palette),
-      background: structuredClone(pageStyleClipboard.background),
+    store.apply(d => ({
+      ...d,
+      pages: d.pages.map(p => p.id === page.id ? {
+        ...applyPaletteToPage(p, pageStyleClipboard.palette),
+        background: structuredClone(pageStyleClipboard.background),
+      } : p),
     }));
     toast('Applied page style');
   }, [pageStyleClipboard, store, toast]);
+
+  // The page under the cursor need not be the active canvas page.
+  const pageActions = (i: number): MenuItems => {
+    const p = design.pages[i];
+    return [
+      { icon: 'pencil', label: 'Rename page', run: () => setMenuDraft({
+        label: 'Page name', value: p.name, save: value => store.setPageName(value, i),
+      }) },
+      { icon: 'plus', label: 'Add page after', run: () => store.addPage(i) },
+      { icon: 'duplicate', label: 'Duplicate page', run: () => store.duplicatePage(i) },
+      null,
+      { icon: 'paintbrush', label: 'Copy page style', run: () => copyPageStyle(p) },
+      { icon: 'clipboard', label: 'Paste page style', disabled: !pageStyleClipboard, run: () => pastePageStyle(p) },
+      { icon: 'clock', label: 'Set page duration', run: () => setMenuDraft({
+        label: 'Duration in seconds (1–60)', duration: true, value: String(p.duration ?? 5),
+        save: value => store.apply(d => ({
+          ...d, pages: d.pages.map(pg => pg.id === p.id ? { ...pg, duration: Number(value) } : pg),
+        })),
+      }) },
+      null,
+      { icon: 'chevronLeft', label: 'Move left', disabled: i === 0, run: () => store.movePage(i, i - 1) },
+      { icon: 'chevronRight', label: 'Move right', disabled: i === design.pages.length - 1, run: () => store.movePage(i, i + 1) },
+      { icon: p.hidden ? 'eye' : 'eyeOff', label: p.hidden ? 'Show page' : 'Hide page', run: () => store.togglePageHidden(i) },
+      null,
+      { icon: 'trash', label: 'Delete page', danger: true, disabled: design.pages.length === 1, run: () => store.deletePage(i) },
+    ];
+  };
+
+  const pageMenu = (i: number) => actions(design.pages[i].name, () => pageActions(i));
 
   const copyAndResize = useCallback((w: number, h: number, name = 'Custom size') => {
     saveNow();
@@ -1458,9 +1493,10 @@ function EditorWorkspace({ initial }: { initial: Design }) {
           <SpeakerNotesDrawer open={notesOpen} onClose={() => setNotesOpen(false)} store={store} />
           <CountdownTimerWidget open={timerOpen} onClose={() => setTimerOpen(false)} />
           <DesignCheckerDrawer open={checkerOpen} onClose={() => setCheckerOpen(false)} store={store} brand={brand} />
-          <PageGridView open={gridOpen} onClose={() => setGridOpen(false)} store={store} />
+          <PageGridView open={gridOpen} onClose={() => setGridOpen(false)} store={store} pageActions={pageActions} />
           {timelineOpen ? (
             <EditorTimeline
+              pageActions={pageActions}
               store={store}
               previewTime={previewTime}
               setPreviewTime={setPreviewTime}
@@ -1473,7 +1509,7 @@ function EditorWorkspace({ initial }: { initial: Design }) {
           <div className="page-strip" onPointerDown={e => e.stopPropagation()}>
             <div className="page-strip-scroll">
               {design.pages.map((p, i) => (
-                <div className={`page-item ${i === store.activePage ? 'active' : ''} ${p.hidden ? 'is-hidden-page' : ''}`} key={p.id}>
+                <div {...pageMenu(i)} className={`page-item ${i === store.activePage ? 'active' : ''} ${p.hidden ? 'is-hidden-page' : ''}`} key={p.id}>
                   <button
                     className="page-thumb"
                     onClick={() => store.setActivePage(i)}
@@ -1483,25 +1519,9 @@ function EditorWorkspace({ initial }: { initial: Design }) {
                     <PagePreview page={p} size={design.size} />
                   </button>
                   <span className="page-num">{i + 1}</span>
-                  <button className="page-menu-btn" onClick={e => {
-                    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                    if (pageMenu?.index === i) setPageMenu(null);
-                    else setPageMenu({ index: i, x: Math.max(8, Math.min(window.innerWidth - 166, rect.left + 9 - 79)), top: Math.max(64, rect.top - 234) });
-                  }} aria-label={`Page ${i + 1} options`}>
+                  <button className="page-menu-btn" onClick={pageMenu(i).onContextMenu} aria-label={`Page ${i + 1} options`} aria-haspopup="menu">
                     <span /><span /><span />
                   </button>
-                  {pageMenu?.index === i && (
-                    <>
-                      <div className="page-menu-backdrop" onClick={() => setPageMenu(null)} />
-                      <GlassCard blur={8} tint={0.8} className="page-menu rounded-[18px]" style={{ left: pageMenu.x, top: pageMenu.top }}>
-                        <button onClick={() => { store.duplicatePage(i); setPageMenu(null); }}><EditrimIcon name="duplicate" size={13} /> Duplicate</button>
-                        <button onClick={() => { store.togglePageHidden(i); setPageMenu(null); }}><EditrimIcon name={p.hidden ? 'eye' : 'eyeOff'} size={13} /> {p.hidden ? 'Show page' : 'Hide page'}</button>
-                        <button onClick={() => { store.movePage(i, i - 1); setPageMenu(null); }} disabled={i === 0}><EditrimIcon name="chevronLeft" size={13} /> Move left</button>
-                        <button onClick={() => { store.movePage(i, i + 1); setPageMenu(null); }} disabled={i === design.pages.length - 1}><EditrimIcon name="chevronRight" size={13} /> Move right</button>
-                        <button className="danger" onClick={() => { store.deletePage(i); setPageMenu(null); }} disabled={design.pages.length <= 1}><EditrimIcon name="trash" size={13} /> Delete page</button>
-                      </GlassCard>
-                    </>
-                  )}
                 </div>
               ))}
               <GlassButtonGroup size="sm" material="clear" aria-label="Page actions">
@@ -1547,6 +1567,7 @@ function EditorWorkspace({ initial }: { initial: Design }) {
         />
 
         <Inspector
+          onLayerMenu={(point, el) => openElementMenu(point, el, true)}
           store={store}
           brand={brand}
           tabOverride={inspectorTabOverride}
@@ -1628,6 +1649,9 @@ function EditorWorkspace({ initial }: { initial: Design }) {
           onPaste={pasteClipboard}
           onCopyStyle={copyStyleSelection}
           onPasteStyle={pasteStyleSelection}
+          onRename={el => setMenuDraft({
+            label: 'Layer name', value: el.name, save: value => store.patchElement(el.id, { name: value }),
+          })}
           onCreateComponent={openComponentDialog}
           onComment={() => {
             if (contextMenu.kind === 'page') openComment(undefined, contextMenu.pagePoint);
@@ -1664,6 +1688,30 @@ function EditorWorkspace({ initial }: { initial: Design }) {
           onToggleGuides={() => setViewPrefs(p => ({ ...p, guides: !p.guides }))}
           onEditAsVideo={() => setTimelineOpen(true)}
         />
+      )}
+
+      {menuDraft && (
+        <Modal open onClose={() => setMenuDraft(null)} title={menuDraft.label} width={400}
+          footer={
+            <>
+              <GlassButton material="clear" size="sm" onClick={() => setMenuDraft(null)}>Cancel</GlassButton>
+              <GlassButton material="tinted" size="sm" className="bg-[#2440F0] text-white"
+                type="submit" form="menu-value" disabled={!menuDraft.value.trim()}>Apply</GlassButton>
+            </>
+          }
+        >
+          <form id="menu-value" onSubmit={e => {
+            e.preventDefault();
+            if (!menuDraft.value.trim()) return;
+            menuDraft.save(menuDraft.value.trim());
+            setMenuDraft(null);
+          }}>
+            <input className="input" aria-label={menuDraft.label} required value={menuDraft.value}
+              {...(menuDraft.duration ? { type: 'number', min: 1, max: 60, step: 0.1 } : { type: 'text' })}
+              onFocus={e => e.currentTarget.select()}
+              onChange={e => setMenuDraft({ ...menuDraft, value: e.target.value })} />
+          </form>
+        </Modal>
       )}
 
       <Modal

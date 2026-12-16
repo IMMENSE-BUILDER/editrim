@@ -1,3 +1,4 @@
+import { useContextActions } from '../components/ContextActions';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { LucideIcon } from 'lucide-react';
@@ -396,6 +397,19 @@ export default function Home() {
     }
   };
 
+  const menuActions = useContextActions();
+  const designMenu = (d: Design) => menuActions(d.title, () => [
+    { icon: 'pencil', label: 'Edit design', run: () => navigate(`/editor/${d.id}`) },
+    { icon: 'external', label: 'Open in new tab', run: () => window.open(`/editor/${d.id}`, '_blank', 'noopener') },
+    null,
+    { icon: 'doc', label: 'Rename', run: () => onRename(d) },
+    { icon: 'duplicate', label: 'Duplicate', run: () => onDuplicate(d) },
+    { icon: 'play', label: 'Present', run: () => navigate(`/present/${d.id}`) },
+    { icon: 'download', label: 'Download first page as PNG', run: () => onDownload(d) },
+    null,
+    { icon: 'trash', label: 'Delete design', danger: true, run: () => setDeleting(d) },
+  ]);
+
   const confirmDelete = () => {
     if (!deleting) return;
     deleteDesign(deleting.id);
@@ -745,7 +759,7 @@ export default function Home() {
                   <div className="home-result-group">
                     <h3>Your designs</h3>
                     {searchDesigns.map(d => (
-                      <Link key={d.id} className="home-result-row" to={`/editor/${d.id}`} onClick={() => setQuery('')}>
+                      <Link {...designMenu(d)} key={d.id} className="home-result-row" to={`/editor/${d.id}`} onClick={() => setQuery('')}>
                         <span className="home-result-thumb"><PagePreview page={d.pages[0]} size={d.size} /></span>
                         <span><strong>{d.title}</strong><small>{d.category} · {formatCount(d.pages.length, 'page', 'pages')} · {timeAgo(d.updatedAt)}</small></span>
                         <EditrimIcon name="arrowUpRight" size={14} />
@@ -822,7 +836,7 @@ export default function Home() {
                         const meta = typeMeta(d.category);
                         const Icon = meta.icon;
                         return (
-                          <Link to={`/editor/${d.id}`} className="home-design-card" key={d.id}>
+                          <Link {...designMenu(d)} to={`/editor/${d.id}`} className="home-design-card" key={d.id}>
                             <div className="home-design-thumb">
                               <div className="home-design-art" style={{ width: `${designArtWidth(d)}%` }}>
                                 <PagePreview page={d.pages[0]} size={d.size} />
@@ -966,7 +980,7 @@ export default function Home() {
                   <div className={`home-project-grid ${projectsLayout === 'list' ? 'is-list' : ''}`}>
                     {entries.map(d => {
                       return (
-                        <div className="home-project-card" key={d.id}>
+                        <div {...designMenu(d)} className="home-project-card" key={d.id}>
                           <Link to={`/editor/${d.id}`} className="home-project-thumb">
                             <div className="home-project-art" style={{ width: `${designArtWidth(d, 1.1)}%` }}>
                               <PagePreview page={d.pages[0]} size={d.size} />

@@ -1,3 +1,4 @@
+import { useContextActions } from '../components/ContextActions';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassCard } from '@/components/liquid-glass';
@@ -17,6 +18,7 @@ import { formatTimecode } from '../lib/video/types';
 
 export default function Videos() {
   useSurface('neutral');
+  const actions = useContextActions();
   const navigate = useNavigate();
   const { toast } = useToast();
   const [projects, setProjects] = useState<VideoProjectMeta[]>(() => listVideoProjects());
@@ -127,6 +129,14 @@ export default function Videos() {
                 key={project.id}
                 className="video-card"
                 data-project-id={project.id}
+                tabIndex={0} aria-label={project.name}
+                {...actions(project.name, () => [
+                  { icon: 'video', label: 'Edit video', run: () => navigate(`/video/${project.id}`) },
+                  { icon: 'pencil', label: 'Rename', run: () => beginRename(project) },
+                  { icon: 'duplicate', label: 'Duplicate', run: () => duplicate(project.id) },
+                  null,
+                  { icon: 'trash', label: 'Delete video', danger: true, run: () => remove(project.id) },
+                ])}
                 onClick={() => { if (renamingId !== project.id) navigate(`/video/${project.id}`); }}
               >
                 <div className="video-card-poster" style={project.poster ? { backgroundImage: `url(${project.poster})` } : undefined}>

@@ -201,7 +201,7 @@ export default function Templates() {
           <div className="gallery-grid" key={`${category}-${ratio}-${colorFilter ?? 'any'}`}>
             {results.map(t => (
               <div key={t.id} className="gallery-card-wrap">
-                <TemplateCard template={t} to={`/editor/new?template=${t.id}`} lazy />
+                <TemplateCard template={t} onPreview={() => setPreviewTpl(t)} to={`/editor/new?template=${t.id}`} lazy />
                 <button
                   type="button"
                   className="gallery-preview-btn"

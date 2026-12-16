@@ -1,3 +1,4 @@
+import { contextTrigger, type MenuPoint } from '../components/ContextActions';
 import { useEffect, useRef, useState } from 'react';
 import { GlassButton, GlassTabs } from '@/components/liquid-glass';
 import {
@@ -34,6 +35,7 @@ type Props = {
   store: EditorStore;
   brand: BrandKit;
   tabOverride?: { tab: 'design' | 'layers'; nonce: number } | null;
+  onLayerMenu: (point: MenuPoint, el: El) => void;
   onEditText: () => void;
   onCropImage?: (id: string) => void;
   onSetImageAsBg?: (img: ImageElement) => void;
@@ -68,7 +70,7 @@ const typeIcon = (el: El) => {
   return <EditrimIcon name="elements" size={14} />;
 };
 
-export function Inspector({ store, brand, tabOverride, onEditText, onCropImage, onSetImageAsBg, onOpenBackground, onOpenResize, onOpenBrand, onClose }: Props) {
+export function Inspector({ onLayerMenu, store, brand, tabOverride, onEditText, onCropImage, onSetImageAsBg, onOpenBackground, onOpenResize, onOpenBrand, onClose }: Props) {
   const [tab, setTab] = useState<'design' | 'layers'>('design');
   const [alignTarget, setAlignTarget] = useState<'page' | 'selection'>('page');
   const [lockRatio, setLockRatio] = useState(false);
@@ -147,6 +149,7 @@ export function Inspector({ store, brand, tabOverride, onEditText, onCropImage, 
           <div className="layer-list">
             {[...page.elements].reverse().map(el => {
               const isSel = selectedIds.includes(el.id);
+              const menu = contextTrigger(point => onLayerMenu(point, el));
               return (
                 <div
                   key={el.id}
@@ -160,7 +163,15 @@ export function Inspector({ store, brand, tabOverride, onEditText, onCropImage, 
                   }}
                   role="button"
                   tabIndex={0}
-                  onKeyDown={e => e.key === 'Enter' && store.setSelectedIds([el.id])}
+                  {...menu}
+                  onKeyDown={e => {
+                    menu.onKeyDown(e);
+                    if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      store.setSelectedIds([el.id]);
+                    }
+                  }}
                 >
                   <span className="layer-type">{typeIcon(el)}</span>
                   <span className="layer-name">{el.name}</span>

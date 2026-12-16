@@ -1,3 +1,4 @@
+import { useContextActions } from '../components/ContextActions';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
@@ -6,7 +7,7 @@ import {
 } from 'lucide-react';
 import type { BrandKit, ChartKind, ConnectorElement, ConnectorRoute, DrawingTool, El, MockupDevice, Page, Paint, ShapeKind } from '../lib/types';
 import type { EditorStore } from './useEditor';
-import { addAsset, deleteAsset, listAssets, type AssetRecord } from '../lib/storage';
+import { addAsset, deleteAsset, listAssets, newPage, type AssetRecord } from '../lib/storage';
 import { compressImage, uid } from '../lib/utils';
 import { TEMPLATE_IMAGES } from '../lib/templates';
 import { ICONS } from '../lib/icons';
@@ -52,6 +53,24 @@ const PHOTOS = [
   { name: 'City', src: TEMPLATE_IMAGES.city, ratio: 1.4 },
 ];
 
+function useImageMenu(store: EditorStore) {
+  const actions = useContextActions();
+  return ({ name, src, ratio }: typeof PHOTOS[number]) => actions(name, () => {
+    const selected = store.selected.length === 1 ? store.selected[0] : null;
+    const background = { kind: 'image' as const, src };
+    return [
+      { icon: 'image', label: 'Add to page', run: () => store.addElements([createImage(src, store.page, store.design.size, ratio)]) },
+      { icon: 'refresh', label: 'Replace selected image', disabled: selected?.type !== 'image' || selected.locked,
+        run: () => selected && store.patchElement(selected.id, { src, zoom: 1, offsetX: 0, offsetY: 0 }) },
+      null,
+      { icon: 'background', label: 'Set as page background', run: () => store.setBackground(background) },
+      { icon: 'page', label: 'New page with this background', run: () => store.insertPage(newPage(background)) },
+      { icon: 'layers', label: 'Set as background on all pages', disabled: store.design.pages.length < 2,
+        run: () => store.apply(d => ({ ...d, pages: d.pages.map(p => ({ ...p, background: { ...background } })) })) },
+    ];
+  });
+}
+
 function PanelHead({ title, onClose, children }: { title: string; onClose: () => void; children?: ReactNode }) {
   return (
     <div className="lp-head">
@@ -82,6 +101,29 @@ export function LeftPanel({
   onOpenBrand: () => void;
 }) {
   const { toast } = useToast();
+  const actions = useContextActions();
+  const imageMenu = useImageMenu(store);
+  const insertMenu = (label: string, make: (p: Page) => El) => actions(label, () => [
+    { icon: 'plus', label: 'Add to page', run: () => store.addElements([make(store.page)]) },
+    { icon: 'layerBack', label: 'Add behind other layers', run: () => {
+      const el = make(store.page);
+      store.updatePage(p => ({ ...p, elements: [el, ...p.elements] }));
+      store.setSelectedIds([el.id]);
+    } },
+    { icon: 'page', label: 'Add on a new page', run: () => {
+      const fresh = newPage();
+      store.insertPage({ ...fresh, elements: [make(fresh)] });
+    } },
+  ]);
+
+  const addLayout = (layout: typeof PAGE_LAYOUTS[number], fresh = false) => {
+    const target = fresh ? newPage() : store.page;
+    const result = layout.build(target, store.design.size, brand);
+    if (fresh) store.insertPage({ ...target, ...result, name: layout.name });
+    else store.updatePage(p => ({ ...p, background: result.background, elements: [...p.elements, ...result.elements] }));
+    store.setSelectedIds(result.elements.map(e => e.id));
+    toast('Layout added');
+  };
   const page = store.page;
   const [components, setComponents] = useState<SavedComponent[]>(() => listComponents());
   const [brandScope, setBrandScope] = useState<'page' | 'all'>('page');
@@ -147,7 +189,7 @@ export function LeftPanel({
     toast(mode === 'fix' ? `Fixed ${layers}` : `Restyled ${layers}`);
   };
 
-  const insertComponent = (component: SavedComponent) => {
+  const insertComponent = (component: SavedComponent, fresh = false) => {
     const groupId = uid('g');
     const dx = (store.design.size.width - component.width) / 2;
     const dy = (store.design.size.height - component.height) / 2;
@@ -158,7 +200,8 @@ export function LeftPanel({
       x: el.x + dx,
       y: el.y + dy,
     })) as El[];
-    store.addElements(elements);
+    if (fresh) store.insertPage({ ...newPage(), name: component.name, elements });
+    else store.addElements(elements);
     toast(`Inserted ${component.name}`);
   };
 
@@ -180,12 +223,11 @@ export function LeftPanel({
               <button
                 key={layout.id}
                 className="layout-card"
-                onClick={() => {
-                  const result = layout.build(store.page, store.design.size, brand);
-                  store.updatePage(p => ({ ...p, background: result.background, elements: [...p.elements, ...result.elements] }));
-                  store.setSelectedIds(result.elements.map(e => e.id));
-                  toast('Layout added');
-                }}
+                onClick={() => addLayout(layout)}
+                {...actions(layout.name, () => [
+                  { icon: 'plus', label: 'Add layout to page', run: () => addLayout(layout) },
+                  { icon: 'page', label: 'Use layout on new page', run: () => addLayout(layout, true) },
+                ])}
               >
                 <div className={`layout-thumb lt-${layout.id}`}>
                   <span className="lt-a" /><span className="lt-b" /><span className="lt-c" /><span className="lt-d" />
@@ -251,6 +293,17 @@ export function LeftPanel({
                 <button
                   key={pal.name}
                   type="button"
+                  {...actions(pal.name, () => [
+                    { icon: 'palette', label: 'Apply colors to this page', run: () => store.updatePage(p => applyPaletteToPage(p, pal.colors)) },
+                    { icon: 'layers', label: 'Apply colors to all pages', disabled: store.design.pages.length < 2,
+                      run: () => store.apply(d => ({ ...d, pages: d.pages.map(p => applyPaletteToPage(p, pal.colors)) })) },
+                    { icon: 'type', label: 'Apply font pair only', disabled: !page.elements.some(el => el.type === 'text' && !el.locked),
+                      run: () => store.updatePage(p => {
+                        const max = Math.max(...p.elements.map(el => el.type === 'text' ? el.fontSize : 0));
+                        return { ...p, elements: p.elements.map(el => el.type === 'text' && !el.locked
+                          ? { ...el, fontFamily: el.fontSize >= max * 0.65 ? pair.heading : pair.body } : el) };
+                      }) },
+                  ])}
                   className={`style-preset-card ${isActive ? 'is-active' : ''}`}
                   onClick={() => {
                     const nextVar = isActive ? (styleState.variant + 1) % pal.colors.length : 0;
@@ -334,7 +387,12 @@ export function LeftPanel({
                     elements: component.elements,
                   };
                   return (
-                    <div className="component-card" key={component.id}>
+                    <div className="component-card" key={component.id}
+                      {...actions(component.name, () => [
+                        { icon: 'component', label: 'Insert component', run: () => insertComponent(component) },
+                        { icon: 'page', label: 'Insert on new page', run: () => insertComponent(component, true) },
+                      ])}
+                    >
                       <button
                         className="component-thumb"
                         onClick={() => insertComponent(component)}
@@ -373,7 +431,7 @@ export function LeftPanel({
             {CREATE_SHAPES.map(s => {
               const mock = createShape(s.id, { ...page, elements: [] } as any, store.design.size, brand);
               return (
-                <button key={s.id} className="shape-btn" onClick={() => { store.addElements([createShape(s.id, store.page, store.design.size, brand)]); }} title={s.label}>
+                <button key={s.id} className="shape-btn" {...insertMenu(s.label, p => createShape(s.id, p, store.design.size, brand))} onClick={() => { store.addElements([createShape(s.id, store.page, store.design.size, brand)]); }} title={s.label}>
                   <span className="shape-glyph">
                     <ShapeView el={{ ...mock, w: 24, h: 24, radius: Math.min(mock.radius, 4), strokeWidth: Math.min(mock.strokeWidth || 1.5, 2) }} />
                   </span>
@@ -410,7 +468,7 @@ export function LeftPanel({
           <div className="lp-section-title">Graphics</div>
           <div className="icon-grid">
             {ICONS.map(icon => (
-              <button key={icon.id} className="icon-btn" title={icon.label} onClick={() => store.addElements([createIcon(icon.id, store.page, store.design.size, brand)])}>
+              <button key={icon.id} className="icon-btn" {...insertMenu(icon.label, p => createIcon(icon.id, p, store.design.size, brand))} title={icon.label} onClick={() => store.addElements([createIcon(icon.id, store.page, store.design.size, brand)])}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
                   {icon.paths.map((d, i) => <path key={i} d={d} />)}
                 </svg>
@@ -432,6 +490,7 @@ export function LeftPanel({
               <button
                 key={kind}
                 className="shape-btn"
+                {...insertMenu(label, p => createChart(kind, p, store.design.size, brand))}
                 onClick={() => store.addElements([createChart(kind, store.page, store.design.size, brand)])}
                 title={`Add ${label} chart`}
               >
@@ -476,6 +535,7 @@ export function LeftPanel({
               <button
                 key={id}
                 className="shape-btn"
+                {...insertMenu(label, p => createGrid(id, p, store.design.size))}
                 onClick={() => store.addElements([createGrid(id, store.page, store.design.size)])}
                 title={`Add ${label} grid`}
               >
@@ -498,6 +558,7 @@ export function LeftPanel({
               <button
                 key={dev}
                 className="shape-btn"
+                {...insertMenu(label, p => createMockup(dev, p, store.design.size))}
                 onClick={() => store.addElements([createMockup(dev, store.page, store.design.size)])}
                 title={`Add ${label} mockup`}
               >
@@ -530,7 +591,7 @@ export function LeftPanel({
             {PHOTOS.map(p => (
               <button
                 key={p.name}
-                className="photo-btn"
+                className="photo-btn" {...imageMenu(p)}
                 draggable
                 onDragStart={e => e.dataTransfer.setData('application/x-editrim-img', p.src)}
                 onClick={() => store.addElements([createImage(p.src, store.page, store.design.size, p.ratio)])}
@@ -870,12 +931,13 @@ export function LeftPanel({
               { key: 'quote', label: 'Add a quote', size: '28px' },
               { key: 'caption', label: 'Add a label', size: '13px' },
             ].map(p => (
-              <button key={p.key} className="text-preset" onClick={() => addText(p.key as any)}>
+              <button key={p.key} className="text-preset" onClick={() => addText(p.key as Parameters<typeof addText>[0])}
+                {...insertMenu(p.label, pg => createText(p.key as Parameters<typeof addText>[0], pg, store.design.size, brand))}>
                 <span style={{ fontFamily: p.key === 'quote' ? 'Instrument Serif' : 'Bricolage Grotesque', fontSize: p.size }}>Aa</span>
                 <span>{p.label}</span>
               </button>
             ))}
-            <button className="text-preset" onClick={() => store.addElements([createNumber(store.page, store.design.size)])}>
+            <button className="text-preset" {...insertMenu('Big number', p => createNumber(p, store.design.size))} onClick={() => store.addElements([createNumber(store.page, store.design.size)])}>
               <span style={{ fontFamily: 'Archivo Black', fontSize: '26px' }}>86%</span>
               <span>Add a big number</span>
             </button>
@@ -1144,6 +1206,7 @@ function BrandLogoButton({
 
 function UploadsPanel({ store, onClose }: { store: EditorStore; onClose: () => void }) {
   const { toast } = useToast();
+  const imageMenu = useImageMenu(store);
   const [assets, setAssets] = useState<AssetRecord[]>([]);
   const [drag, setDrag] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -1224,7 +1287,9 @@ function UploadsPanel({ store, onClose }: { store: EditorStore; onClose: () => v
             <div className="lp-section-title">Your images <span>{assets.length}</span></div>
             <div className="asset-grid">
               {assets.map(a => (
-                <div key={a.id} className="asset-item">
+                <div key={a.id} className="asset-item"
+                  {...imageMenu({ name: a.name, src: `asset:${a.id}`, ratio: a.width && a.height ? a.width / a.height : 1 })}
+                >
                   <button
                     draggable
                     onDragStart={e => e.dataTransfer.setData('application/x-editrim-img', `asset:${a.id}`)}
@@ -1258,6 +1323,7 @@ function UploadsPanel({ store, onClose }: { store: EditorStore; onClose: () => v
 /* ---------------- Background ---------------- */
 
 function BackgroundControls({ store, brand, toast }: { store: EditorStore; brand: BrandKit; toast: (m: string, k?: 'success' | 'error') => void }) {
+  const imageMenu = useImageMenu(store);
   const bg = store.page.background;
   const kind = bg.kind === 'linear' ? 'linear' : bg.kind === 'image' ? 'image' : 'solid';
   const fileRef = useRef<HTMLInputElement>(null);
@@ -1337,7 +1403,7 @@ function BackgroundControls({ store, brand, toast }: { store: EditorStore; brand
           <div className="lp-section-title">Photo</div>
           <div className="bg-photo-grid">
             {PHOTOS.map(p => (
-              <button key={p.name} className={bg.src === p.src ? 'active' : ''} onClick={() => store.setBackground({ kind: 'image', src: p.src, overlay: bg.overlay ?? '#000000', overlayOpacity: bg.overlayOpacity ?? 0.2, blur: bg.blur })}>
+              <button key={p.name} {...imageMenu(p)} className={bg.src === p.src ? 'active' : ''} onClick={() => store.setBackground({ kind: 'image', src: p.src, overlay: bg.overlay ?? '#000000', overlayOpacity: bg.overlayOpacity ?? 0.2, blur: bg.blur })}>
                 <img src={p.src} alt={p.name} loading="lazy" />
               </button>
             ))}

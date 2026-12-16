@@ -1,3 +1,4 @@
+import { useContextActions, type MenuAction, type MenuItems } from '../components/ContextActions';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from '@/components/liquid-glass';
@@ -1117,7 +1118,7 @@ export default function VideoEditor() {
   }, [navigate, toast]);
 
   const startClipDrag = (event: React.PointerEvent, clip: VideoClip, mode: DragMode) => {
-    if (exportingRef.current) return;
+    if (event.button !== 0 || exportingRef.current) return;
     event.preventDefault();
     event.stopPropagation();
     selectClip(clip.id);
@@ -1134,7 +1135,7 @@ export default function VideoEditor() {
   };
 
   const startOverlayDrag = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (exportingRef.current || playingRef.current) return;
+    if (event.button !== 0 || exportingRef.current || playingRef.current) return;
     const id = selectedClipRef.current;
     const clip = projectRef.current.clips.find(item => item.id === id);
     if (!clip || (clip.kind !== 'text' && clip.kind !== 'image')) return;
@@ -1312,6 +1313,80 @@ export default function VideoEditor() {
     exportCancelRef.current = true;
   }, []);
 
+  const actions = useContextActions();
+  const importMedia: MenuAction = { icon: 'upload', label: 'Import media', run: () => fileInputRef.current?.click() };
+  const addTitle: MenuAction = { icon: 'text', label: 'Add text at playhead', shortcut: 'T', run: addText };
+  const pauseForMenu = () => { if (playingRef.current) togglePlay(); };
+  const timelineTime = (x: number) => (x - (timelineContentRef.current?.getBoundingClientRect().left ?? 0)) / zoomRef.current;
+  const clipMenu = (clip: VideoClip) => actions(clip.text?.content || clip.name, point => {
+    pauseForMenu();
+    selectClip(clip.id);
+    const here = timelineTime(point.x);
+    const canSplit = (t: number) => t > clip.start + 0.08 && t < clipEnd(clip) - 0.08;
+    const overlay = clip.trackId === 'overlay';
+    const audible = clip.kind === 'video' || clip.kind === 'audio';
+    const overlays = project.clips.filter(c => c.trackId === 'overlay');
+    const reorder = (front: boolean) => commit(current => {
+      const rest = current.clips.filter(c => c.id !== clip.id);
+      return { ...current, clips: front ? [...rest, clip] : [clip, ...rest] };
+    });
+    return [
+      { icon: 'duplicate', label: 'Duplicate clip', run: duplicateSelected },
+      !point.keyboard && canSplit(here) && { icon: 'scissors', label: 'Split here', run: () => { seekTo(here); splitSelected(); } },
+      { icon: 'split', label: 'Split at playhead', shortcut: 'S', disabled: !canSplit(currentTimeRef.current), run: splitSelected },
+      { icon: 'skipStart', label: 'Go to clip start', run: () => seekTo(clip.start) },
+      { icon: 'skipEnd', label: 'Go to clip end', run: () => seekTo(clipEnd(clip)) },
+      null,
+      overlay && { icon: 'alignCenter', label: 'Center on frame', run: () => updateClip(clip.id, { x: 0.5, y: 0.5 }) },
+      overlay && { icon: 'layerFront', label: 'Bring to front', disabled: overlays.at(-1)?.id === clip.id, run: () => reorder(true) },
+      overlay && { icon: 'layerBack', label: 'Send to back', disabled: overlays[0]?.id === clip.id, run: () => reorder(false) },
+      clip.kind === 'text' && { icon: 'type', label: clip.text?.uppercase ? 'Use original case' : 'Uppercase text',
+        run: () => updateText(clip.id, { uppercase: !clip.text?.uppercase }) },
+      audible && { icon: clip.volume ? 'volumeOff' : 'volume', label: clip.volume ? 'Mute clip' : 'Restore volume',
+        run: () => updateClip(clip.id, { volume: clip.volume ? 0 : 1 }) },
+      audible && { icon: 'clock', label: 'Reset playback speed', disabled: clip.speed === 1, run: () => setClipSpeed(clip.id, 1) },
+      (clip.kind === 'image' || clip.kind === 'video') && { icon: 'refresh', label: 'Reset filters',
+        run: () => updateClip(clip.id, { filters: { ...DEFAULT_FILTERS } }) },
+      null,
+      { icon: 'trash', label: 'Delete clip', shortcut: 'Del', danger: true, run: deleteSelected },
+    ];
+  });
+
+  const trackMenu = (track?: VideoTrack, lane = false) => actions(track?.name ?? 'Timeline', point => {
+    pauseForMenu();
+    const items: MenuItems = [];
+    if (lane && !point.keyboard) {
+      const time = timelineTime(point.x);
+      items.push({ icon: 'clock', label: 'Move playhead here', disabled: time > duration, run: () => seekTo(time) });
+    }
+    if (track) {
+      items.push(track.kind === 'audio'
+        ? { icon: track.muted ? 'volume' : 'volumeOff', label: track.muted ? 'Unmute track' : 'Mute track',
+            run: () => updateTrack(track.id, { muted: !track.muted }) }
+        : { icon: track.hidden ? 'eye' : 'eyeOff', label: track.hidden ? 'Show track' : 'Hide track',
+            run: () => updateTrack(track.id, { hidden: !track.hidden }) });
+    }
+    return [...items, addTitle, importMedia, null,
+      { icon: 'bolt', label: snap ? 'Disable snapping' : 'Enable snapping', run: () => setSnap(!snap) },
+      { icon: 'zoomIn', label: 'Zoom in', disabled: zoom >= 180, run: () => setZoom(Math.min(180, zoom + 12)) },
+      { icon: 'zoomOut', label: 'Zoom out', disabled: zoom <= 34, run: () => setZoom(Math.max(34, zoom - 12)) },
+    ];
+  });
+
+  const previewMenu = actions('Video preview', () => [
+    { icon: playing ? 'pause' : 'play', label: playing ? 'Pause' : 'Play', shortcut: 'Space', disabled: !duration, run: togglePlay },
+    { icon: 'loop', label: loop ? 'Disable loop' : 'Loop playback', run: () => setLoop(!loop) },
+    addTitle, importMedia, null,
+    ...VIDEO_ASPECTS.map(aspect => ({
+      icon: 'fit' as const, label: 'Resize to ' + aspect.id,
+      disabled: aspect.width === project.width && aspect.height === project.height,
+      run: () => applyAspect(aspect.width, aspect.height),
+    })),
+    null,
+    { icon: 'undo', label: 'Undo', shortcut: 'Ctrl+Z', disabled: !historyState.canUndo, run: undo },
+    { icon: 'redo', label: 'Redo', shortcut: 'Ctrl+Y', disabled: !historyState.canRedo, run: redo },
+  ]);
+
   const totalClips = project.clips.length;
 
   return (
@@ -1408,7 +1483,16 @@ export default function VideoEditor() {
                     <div
                       key={asset.id}
                       className={`vd-media-card ${asset.missing ? 'is-missing' : ''}`}
-                      data-asset-id={asset.id}
+                      data-asset-id={asset.id} tabIndex={0} aria-label={asset.name}
+                      {...actions(asset.name, () => [
+                        { icon: 'plus', label: 'Add to timeline', disabled: !!asset.missing || !asset.src, run: () => addAssetToTimeline(asset) },
+                        importMedia,
+                        null,
+                        { icon: 'trash', label: 'Remove media', danger: true, run: () => {
+                          const count = project.clips.filter(clip => clip.assetId === asset.id).length;
+                          if (!count || window.confirm(`Remove this media and ${count} linked clip(s) from the timeline?`)) removeAsset(asset.id);
+                        } },
+                      ])}
                       data-kind={asset.kind}
                       onClick={() => addAssetToTimeline(asset)}
                       title={asset.missing ? 'Missing media — re-import the file' : 'Add to timeline'}
@@ -1500,7 +1584,7 @@ export default function VideoEditor() {
         <main className="vd-main">
           <div className="vd-stage" ref={stageRef}>
             
-            <div className={`vd-canvas-wrap ${selectedClip && (selectedClip.kind === 'text' || selectedClip.kind === 'image') ? 'has-draggable-overlay' : ''}`} onPointerDown={startOverlayDrag}>
+            <div {...previewMenu} tabIndex={0} aria-label="Video canvas" className={`vd-canvas-wrap ${selectedClip && (selectedClip.kind === 'text' || selectedClip.kind === 'image') ? 'has-draggable-overlay' : ''}`} onPointerDown={startOverlayDrag}>
               <canvas ref={canvasRef} width={project.width} height={project.height} aria-label="Video preview" />
               {clipCount === 0 && (
                 <div className="vd-empty-stage">
@@ -1584,7 +1668,7 @@ export default function VideoEditor() {
               <div className="vd-track-heads">
                 <div className="vd-track-head-spacer" />
                 {project.tracks.map(track => (
-                  <div className="vd-track-head" key={track.id}>
+                  <div className="vd-track-head" key={track.id} tabIndex={0} aria-label={track.name} {...trackMenu(track)}>
                     <span className={`vd-track-icon is-${track.kind}`}><EditrimIcon name={TRACK_ICONS[track.kind]} size={15} /></span>
                     <div><strong>{track.name}</strong></div>
                     <div className="vd-track-actions">
@@ -1603,13 +1687,13 @@ export default function VideoEditor() {
                   ref={timelineContentRef}
                   style={{ width: contentWidth, '--vd-grid': `${zoom}px` } as React.CSSProperties}
                   onPointerDown={event => {
-                    if ((event.target as HTMLElement).closest('.vd-clip')) return;
+                    if (event.button !== 0 || (event.target as HTMLElement).closest('.vd-clip')) return;
                     event.preventDefault();
                     setScrubbing(true);
                     seekFromClientX(event.clientX);
                   }}
                 >
-                  <div className="vd-ruler">
+                  <div className="vd-ruler" tabIndex={0} aria-label="Timeline ruler" {...trackMenu(undefined, true)}>
                     {Array.from({ length: Math.ceil(contentWidth / zoom) + 1 }, (_, index) => {
                       const major = zoom >= 110 ? index % 1 === 0 : zoom >= 60 ? index % 2 === 0 : index % 5 === 0;
                       return (
@@ -1623,7 +1707,7 @@ export default function VideoEditor() {
                     ))}
                   </div>
                   {project.tracks.map(track => (
-                    <div className={`vd-lane vd-lane-${track.kind} ${track.hidden ? 'is-hidden' : ''}`} key={track.id}>
+                    <div {...trackMenu(track, true)} className={`vd-lane vd-lane-${track.kind} ${track.hidden ? 'is-hidden' : ''}`} key={track.id}>
                       {project.clips.filter(clip => clip.trackId === track.id).map(clip => {
                         const preview = drag?.clipId === clip.id ? dragPreview : null;
                         const start = preview?.start ?? clip.start;
@@ -1637,7 +1721,7 @@ export default function VideoEditor() {
                           <div
                             key={clip.id}
                             className={`vd-clip vd-clip-${clip.kind} ${selectedClipId === clip.id ? 'is-selected' : ''} ${drag?.clipId === clip.id ? 'is-dragging' : ''}`}
-                            data-clip-id={clip.id}
+                            data-clip-id={clip.id} tabIndex={0} aria-label={clip.text?.content || clip.name} {...clipMenu(clip)}
                             data-kind={clip.kind}
                             style={{
                               left: start * zoom,

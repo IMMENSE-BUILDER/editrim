@@ -1,3 +1,4 @@
+import { contextTrigger, type MenuPoint } from '../components/ContextActions';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassCard } from '@/components/liquid-glass';
@@ -74,8 +75,8 @@ type Props = {
   onAddElements?: (els: El[]) => void;
   onRemoveElement?: (id: string) => void;
   onDropAsset?: (file: File) => Promise<string | null>;
-  onElementContextMenu?: (e: React.MouseEvent, el: El) => void;
-  onCanvasContextMenu?: (e: React.MouseEvent, point: Point) => void;
+  onElementContextMenu?: (e: MenuPoint, el: El) => void;
+  onCanvasContextMenu?: (e: MenuPoint, point: Point) => void;
   onCommentClick?: (target: { elementId?: string; x: number; y: number }) => void;
   onOpenShortcuts?: () => void;
   onTransformingChange?: (active: boolean) => void;
@@ -693,6 +694,7 @@ export function Canvas({
 
   /* ---------- resize ---------- */
   const startResize = (e: React.PointerEvent, dir: Handle) => {
+    if (e.button !== 0) return;
     e.stopPropagation();
     e.preventDefault();
     const selected = page.elements.filter(el => selectedIds.includes(el.id));
@@ -935,6 +937,7 @@ export function Canvas({
 
   /* ---------- rotate ---------- */
   const startRotate = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
     e.stopPropagation();
     e.preventDefault();
     if (selectedIds.length !== 1) return;
@@ -1399,12 +1402,8 @@ export function Canvas({
       ref={viewportRef}
       onPointerDown={onViewportDown}
       onPointerLeave={() => setHoveredId(null)}
-      onContextMenu={e => {
-        const target = e.target as HTMLElement;
-        if (target.tagName === 'TEXTAREA' || target.tagName === 'INPUT') return;
-        e.preventDefault();
-        onCanvasContextMenu?.(e, toPage(e.clientX, e.clientY));
-      }}
+      aria-label="Design canvas" tabIndex={0}
+      {...contextTrigger(point => onCanvasContextMenu?.(point, toPage(point.x, point.y)))}
     >
       <div
         className="cv-stage"
@@ -1461,11 +1460,8 @@ export function Canvas({
                   onPointerEnter={() => { if (!transforming) setHoveredId(el.id); }}
                   onPointerLeave={() => setHoveredId(prev => (prev === el.id ? null : prev))}
                   onPointerDown={e => onElementDown(e, el)}
-                  onContextMenu={e => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    onElementContextMenu?.(e, el);
-                  }}
+                  tabIndex={isSelected ? 0 : -1} aria-label={el.name}
+                  {...contextTrigger(point => onElementContextMenu?.(point, el))}
                   onDoubleClick={e => {
                     e.stopPropagation();
                     editText(el);
