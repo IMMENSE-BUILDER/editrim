@@ -51,7 +51,8 @@ export default function App() {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </ContextActionsProvider>
-      <Analytics />
+      {/* Share links carry private preview bytes in the fragment. */}
+      <Analytics beforeSend={event => ({ ...event, url: event.url.split('#')[0] })} />
     </ToastProvider>
   );
 }

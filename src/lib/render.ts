@@ -32,7 +32,7 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-export async function preloadImages(page: Page): Promise<Map<string, string>> {
+export async function preloadImages(page: Page, requireImages = false): Promise<Map<string, string>> {
   const rawSrcs: string[] = [];
   if (page.background.kind === 'image') rawSrcs.push(page.background.src);
   for (const el of page.elements) {
@@ -41,14 +41,14 @@ export async function preloadImages(page: Page): Promise<Map<string, string>> {
     if (prims) rawSrcs.push(...primImages(prims));
   }
   const map = new Map<string, string>();
-  const resolvedList = await Promise.all(
-    [...new Set(rawSrcs)].filter(Boolean).map(async raw => {
-      const res = await resolveSrc(raw);
-      if (res) map.set(raw, res);
-      return res;
-    }),
-  );
-  await Promise.all(resolvedList.filter(Boolean).map(loadImage));
+  await Promise.all([...new Set(rawSrcs)].map(async raw => {
+    const src = raw && await resolveSrc(raw);
+    if (requireImages && src) failedImages.delete(src);
+    const image = src && await loadImage(src);
+    // An absent foreground image can expose whatever was beneath it.
+    if (!image && requireImages) throw new Error('Image unavailable');
+    if (src) map.set(raw, src);
+  }));
   return map;
 }
 
@@ -135,6 +135,17 @@ function heartPath(ctx: CanvasRenderingContext2D, w: number, h: number) {
   ctx.closePath();
 }
 
+function snapshotHeartPath(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  // Keep the frame identical to the editor's SVG heart mask.
+  ctx.beginPath();
+  ctx.moveTo(w / 2, h * 0.96);
+  ctx.bezierCurveTo(w * 0.02, h * 0.66, 0, h * 0.14, w * 0.26, h * 0.1);
+  ctx.bezierCurveTo(w * 0.4, h * 0.06, w * 0.47, h * 0.2, w / 2, h * 0.3);
+  ctx.bezierCurveTo(w * 0.53, h * 0.2, w * 0.6, h * 0.06, w * 0.74, h * 0.1);
+  ctx.bezierCurveTo(w, h * 0.14, w * 0.98, h * 0.66, w / 2, h * 0.96);
+  ctx.closePath();
+}
+
 function blobPath(ctx: CanvasRenderingContext2D, w: number, h: number) {
   const cx = w / 2;
   const cy = h / 2;
@@ -183,7 +194,7 @@ function ringPath(ctx: CanvasRenderingContext2D, w: number, h: number) {
   ctx.closePath();
 }
 
-function shapePath(ctx: CanvasRenderingContext2D, el: ShapeElement, w: number, h: number) {
+function shapePath(ctx: CanvasRenderingContext2D, el: ShapeElement, w: number, h: number, snapshot = false) {
   switch (el.shape) {
     case 'rect':
       roundRect(ctx, 0, 0, w, h, el.radius);
@@ -229,7 +240,7 @@ function shapePath(ctx: CanvasRenderingContext2D, el: ShapeElement, w: number, h
       blobPath(ctx, w, h);
       break;
     case 'heart':
-      heartPath(ctx, w, h);
+      (snapshot ? snapshotHeartPath : heartPath)(ctx, w, h);
       break;
     case 'arrow':
       arrowPath(ctx, w, h);
@@ -246,17 +257,18 @@ function shapePath(ctx: CanvasRenderingContext2D, el: ShapeElement, w: number, h
   }
 }
 
-function clipToMask(ctx: CanvasRenderingContext2D, mask: MaskKind | undefined, w: number, h: number, radius: number) {
-  if (!mask || mask === 'rect') {
+function clipToMask(ctx: CanvasRenderingContext2D, mask: MaskKind | undefined, w: number, h: number, radius: number, snapshot: boolean) {
+  if (snapshot || !mask || mask === 'rect') {
     roundRect(ctx, 0, 0, w, h, radius);
-    return;
+    if (!mask || mask === 'none' || mask === 'rect') return;
+    ctx.clip();
   }
   if (mask === 'none') {
     ctx.beginPath();
     ctx.rect(0, 0, w, h);
     return;
   }
-  shapePath(ctx, { shape: mask, radius } as ShapeElement, w, h);
+  shapePath(ctx, { shape: mask, radius } as ShapeElement, w, h, snapshot);
 }
 
 function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
@@ -434,11 +446,17 @@ function drawImageEl(
   el: ImageElement,
   img: HTMLImageElement,
   scale: number,
+  snapshot: boolean,
 ) {
   const radius = Math.max(0, el.radius);
   ctx.save();
-  clipToMask(ctx, el.mask, el.w, el.h, radius);
+  clipToMask(ctx, el.mask, el.w, el.h, radius, snapshot);
   ctx.clip();
+  // CSS image frames have an opaque backing, including the contain margins.
+  if (snapshot) {
+    ctx.fillStyle = '#e9e6dd';
+    ctx.fillRect(0, 0, el.w, el.h);
+  }
   const f = el.filters;
   const filter = `brightness(${f.brightness}%) contrast(${f.contrast}%) saturate(${f.saturate}%) blur(${f.blur * scale}px) grayscale(${f.grayscale}%) sepia(${f.sepia}%) hue-rotate(${f.hue}deg)`;
   ctx.filter = filter;
@@ -446,19 +464,29 @@ function drawImageEl(
   ctx.translate(el.w / 2, el.h / 2);
   ctx.scale(el.flipX ? -1 : 1, el.flipY ? -1 : 1);
   ctx.scale(zoom, zoom);
-  ctx.translate(-(el.offsetX ?? 0) * el.w, -(el.offsetY ?? 0) * el.h);
+  // Keep ordinary exports unchanged; snapshots must match ElementView's signed pan.
+  const pan = snapshot ? 1 : -1;
+  ctx.translate(pan * (el.offsetX ?? 0) * el.w, pan * (el.offsetY ?? 0) * el.h);
   const iw = img.naturalWidth || img.width;
   const ih = img.naturalHeight || img.height;
   const ratio = el.fit === 'contain' ? Math.min(el.w / iw, el.h / ih) : Math.max(el.w / iw, el.h / ih);
   const dw = iw * ratio;
   const dh = ih * ratio;
-  ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+  if (snapshot) {
+    // object-fit clips to the image box before CSS transforms and filters.
+    const cw = Math.min(el.w, dw);
+    const ch = Math.min(el.h, dh);
+    ctx.drawImage(img, (iw - cw / ratio) / 2, (ih - ch / ratio) / 2, cw / ratio, ch / ratio,
+      -cw / 2, -ch / 2, cw, ch);
+  } else {
+    ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+  }
   ctx.restore();
   if (el.overlay && el.overlayOpacity) {
     ctx.save();
-    clipToMask(ctx, el.mask, el.w, el.h, radius);
+    clipToMask(ctx, el.mask, el.w, el.h, radius, snapshot);
     ctx.clip();
-    ctx.globalAlpha = el.overlayOpacity;
+    ctx.globalAlpha = snapshot ? ctx.globalAlpha * el.overlayOpacity : el.overlayOpacity;
     ctx.fillStyle = el.overlay;
     ctx.fillRect(0, 0, el.w, el.h);
     ctx.restore();
@@ -481,6 +509,7 @@ async function drawElement(
   scale: number,
   page: Page,
   resolvedMap: Map<string, string>,
+  snapshot: boolean,
   time?: number,
 ) {
   if (rawEl.hidden) return;
@@ -531,7 +560,7 @@ async function drawElement(
   }
 
   if (el.type === 'shape') {
-    shapePath(ctx, el, el.w, el.h);
+    shapePath(ctx, el, el.w, el.h, snapshot);
     const style = paintToStyle(ctx, el.fill, el.w, el.h);
     if (style) {
       ctx.fillStyle = style;
@@ -548,7 +577,7 @@ async function drawElement(
   } else if (el.type === 'text') {
     drawText(ctx, el, scale);
   } else if (el.type === 'image') {
-    const src = await resolveSrc(el.src);
+    const src = resolvedMap.get(el.src) ?? await resolveSrc(el.src);
     const img = await loadImage(src);
     if (img) {
       if (el.shadow) {
@@ -562,7 +591,7 @@ async function drawElement(
         ctx.fill();
         ctx.restore();
       }
-      drawImageEl(ctx, el, img, scale);
+      drawImageEl(ctx, el, img, scale, snapshot);
     } else {
       ctx.fillStyle = '#E7E4DC';
       roundRect(ctx, 0, 0, el.w, el.h, el.radius);
@@ -595,7 +624,7 @@ async function drawElement(
   }
 }
 
-async function drawBackground(ctx: CanvasRenderingContext2D, bg: Background, w: number, h: number) {
+async function drawBackground(ctx: CanvasRenderingContext2D, bg: Background, w: number, h: number, resolvedMap: Map<string, string>, scale: number, snapshot: boolean) {
   if (bg.kind === 'solid') {
     ctx.fillStyle = bg.color;
     ctx.fillRect(0, 0, w, h);
@@ -610,14 +639,19 @@ async function drawBackground(ctx: CanvasRenderingContext2D, bg: Background, w: 
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
   } else {
-    const src = await resolveSrc(bg.src);
+    const src = resolvedMap.get(bg.src) ?? await resolveSrc(bg.src);
     const img = await loadImage(src);
     if (img) {
-      const ratio = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+      if (snapshot) {
+        ctx.fillStyle = '#e7e4dc';
+        ctx.fillRect(0, 0, w, h);
+      }
+      const fit = snapshot && bg.fit === 'contain' ? Math.min : Math.max;
+      const ratio = fit(w / img.naturalWidth, h / img.naturalHeight) * (snapshot && bg.blur ? 1.04 : 1);
       const dw = img.naturalWidth * ratio;
       const dh = img.naturalHeight * ratio;
       ctx.save();
-      if (bg.blur) ctx.filter = `blur(${bg.blur}px)`;
+      if (bg.blur) ctx.filter = `blur(${bg.blur * (snapshot ? scale : 1)}px)`;
       ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
       ctx.restore();
     } else {
@@ -655,7 +689,7 @@ async function ensureFonts(page: Page) {
 export async function renderPageCanvas(
   page: Page,
   size: DesignSize,
-  opts: { scale?: number; transparent?: boolean; bleedPx?: number; time?: number } = {},
+  opts: { scale?: number; transparent?: boolean; bleedPx?: number; time?: number; snapshot?: boolean } = {},
 ): Promise<HTMLCanvasElement> {
   const scale = opts.scale ?? 2;
   const bleed = Math.max(0, opts.bleedPx ?? 0);
@@ -668,15 +702,17 @@ export async function renderPageCanvas(
   ctx.imageSmoothingQuality = 'high';
   ctx.scale(scale, scale);
   await ensureFonts(page);
-  const resolvedMap = await preloadImages(page);
+  // Sharing and AI Review use strict, editor-matched image rendering.
+  const snapshot = opts.snapshot === true;
+  const resolvedMap = await preloadImages(page, snapshot);
 
   if (!opts.transparent) {
-    await drawBackground(ctx, page.background, totalW, totalH);
+    await drawBackground(ctx, page.background, totalW, totalH, resolvedMap, scale, snapshot);
   }
   ctx.save();
   if (bleed > 0) ctx.translate(bleed, bleed);
   for (const el of page.elements) {
-    await drawElement(ctx, el, scale, page, resolvedMap, opts.time);
+    await drawElement(ctx, el, scale, page, resolvedMap, snapshot, opts.time);
   }
   ctx.restore();
   return canvas;

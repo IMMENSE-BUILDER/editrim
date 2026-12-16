@@ -21,7 +21,7 @@ const FAQS = [
   },
   {
     q: 'Where are my designs stored?',
-    a: 'In your browser. Editrim saves each design to local storage on this device, so it reopens exactly where you left it. Nothing is uploaded to a server. That also means clearing site data removes your designs, and they do not sync across devices.',
+    a: 'In your browser. Editrim saves each design to local storage on this device, so it reopens exactly where you left it. Clearing site data removes your designs. Sharing creates a link containing flat images of visible pages. Anyone with the link can save them, and links cannot be revoked.',
   },
   {
     q: 'What can I export?',
@@ -41,7 +41,7 @@ const FAQS = [
   },
   {
     q: 'How does the AI work?',
-    a: 'AI Studio sends your brief to a serverless AI service. Text actions send the prompt and a compact description of the current page. AI Review renders a temporary snapshot of the page and sends that image for visual critique. Requests happen only when you press generate, and API keys stay on the server. Nothing is stored by Editrim. AI drafts are always previewed first, so nothing changes until you approve it. AI can be wrong - review the result. Image segmentation and inpainting (such as a background remover) are not implemented; AI illustrations are generated as sanitised vector SVG.',
+    a: 'AI Studio sends your brief to a serverless AI service. Text actions send the prompt and a compact description of the current page. AI Review sends only a flattened image of the current visible page for visual critique, including visible text and photos but no notes, comments or editable layer data. Requests happen only when you press generate, and API keys stay on the server. Nothing is stored by Editrim. AI drafts are always previewed first, so nothing changes until you approve it. AI can be wrong - review the result. Image segmentation and inpainting (such as a background remover) are not implemented; AI illustrations are generated as sanitised vector SVG.',
   },
 ];
 

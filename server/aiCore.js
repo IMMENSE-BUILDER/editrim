@@ -292,24 +292,21 @@ function illustrationPrompt(payload) {
 }
 
 function critiquePrompt(payload) {
-  const summary = str(payload.summary, 8000);
-  const image = typeof payload.image === 'string' && /^data:image\/(png|jpe?g|webp);base64,/i.test(payload.image) && payload.image.length < 4_000_000
-    ? payload.image
-    : '';
-  const intro = image
-    ? 'Look at the attached design image and the scene description. Judge what is actually rendered.'
-    : 'Judge the design from this scene description.';
-  const userContent = image
-    ? [
-        { type: 'text', text: `Design scene:\n${summary || 'No scene description.'}\n\nCritique hierarchy, spacing, contrast, legibility and composition. Base visual claims on the attached image.` },
-        { type: 'image_url', image_url: { url: image } },
-      ]
-    : summary || 'Review this design.';
+  // Review never forwards a scene description, including from older clients.
+  const { image } = payload;
+  if (typeof image !== 'string' || image.length >= 4_000_000 ||
+      !/^data:image\/(png|jpe?g|webp);base64,[a-z0-9+/]+={0,2}$/i.test(image)) {
+    throw new AiError('Review needs a page snapshot. Try again.', 400, 'validation', 'MISSING_SNAPSHOT');
+  }
+  const userContent = [
+    { type: 'text', text: 'Critique hierarchy, spacing, contrast, legibility and composition. Base visual claims on the attached image.' },
+    { type: 'image_url', image_url: { url: image } },
+  ];
 
   return [
     {
       role: 'system',
-      content: `You are a senior design director reviewing a layout. ${intro} Return ONLY valid JSON, no markdown, no prose outside it:
+      content: `You are a senior design director reviewing a layout. Judge only what is visible in the attached snapshot. Return ONLY valid JSON, no markdown, no prose outside it:
 {"score":0-100,"summary":"one or two honest sentences","strengths":["...","..."],"improvements":[{"title":"...","detail":"...","severity":"low|medium|high"}]}
 Give at most 3 strengths and 3 improvements. Be specific about hierarchy, spacing, contrast, legibility and composition. If an image is attached, do not claim to see things that are not visible. If a detail is uncertain, omit it.`,
     },

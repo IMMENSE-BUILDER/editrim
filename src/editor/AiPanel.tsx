@@ -7,12 +7,13 @@ import { useToast } from '../components/Toast';
 import { PagePreview } from '../components/PagePreview';
 import {
   AI_LANGUAGES, AI_STYLES, AI_TONES, AiRequestError, callAi,
-  checkAiHealth, summarizePage, summarizePageForEdit, type AiHealth,
+  checkAiHealth, summarizePageForEdit, type AiHealth,
 } from '../lib/ai';
 import { normalizeAiDesign, sanitizeAiSvg, svgToDataUrl } from '../lib/aiDesign';
 import { applyEditPlan, normalizeEditPlan, summarizePlan, type EditPlan } from '../lib/aiCommands';
 import { createImage, createText } from './factory';
-import { renderPageCanvas, measureTextHeight } from '../lib/render';
+import { measureTextHeight } from '../lib/render';
+import { isVisibleLayer, renderSnapshot } from '../lib/snapshot';
 import { EditrimIcon, type EditrimIconName } from '../components/EditrimIcon';
 
 type Mode = 'design' | 'edit' | 'write' | 'critique';
@@ -44,16 +45,19 @@ const STAGE_LABEL: Record<string, string> = {
   unknown: 'Unknown',
 };
 
-async function renderPageSnapshot(store: EditorStore): Promise<string | undefined> {
+async function reviewImage(store: EditorStore): Promise<string> {
   try {
-    const maxDim = Math.max(store.design.size.width, store.design.size.height);
-    const scale = Math.min(1, 1280 / maxDim);
-    const canvas = await renderPageCanvas(store.page, store.design.size, { scale, transparent: false });
-    const data = canvas.toDataURL('image/jpeg', 0.82);
-    return data.length < 3_500_000 ? data : undefined;
+    const canvas = await renderSnapshot(store.page, store.design.size);
+    try {
+      const image = canvas.toDataURL('image/jpeg', 0.82);
+      if (image.startsWith('data:image/jpeg;base64,') && image.length < 3_500_000) return image;
+    } finally {
+      canvas.width = 0;
+    }
   } catch {
-    return undefined;
+    // Do not substitute editable text or a project summary for a failed render.
   }
+  throw new Error('Could not render this page for review. Check the images and try again. Nothing was sent.');
 }
 
 function errorHint(err: AiRequestError): string | null {
@@ -377,10 +381,11 @@ export function AiPanel({
     }
   };
 
+  const reviewLayers = store.page.hidden ? 0 : store.page.elements.filter(isVisibleLayer).length;
   const generateCritique = async () => {
     if (critiqueBusy) return;
-    if (!store.page.elements.length) {
-      toast('Add something to the page first', 'error');
+    if (!reviewLayers) {
+      toast('Choose a visible page with a visible layer first', 'error');
       return;
     }
     setCritiqueError(null);
@@ -388,8 +393,7 @@ export function AiPanel({
     setCritique(null);
     try {
       const res = await callAi<CritiqueResponse>('critique', {
-        summary: summarizePage(store.design, store.page),
-        image: await renderPageSnapshot(store),
+        image: await reviewImage(store),
       });
       setCritique(res.critique);
       return true;
@@ -870,9 +874,13 @@ export function AiPanel({
 
             <div className="ai-review-target">
               <strong>{store.page.name}</strong>
-              <span>{store.page.elements.length} elements · {store.design.size.width}×{store.design.size.height}</span>
+              <span>{reviewLayers} visible layers · {store.design.size.width}×{store.design.size.height}</span>
             </div>
-            <p className="ai-privacy-note">Visual review sends a temporary snapshot of this page for inspection. Nothing is stored.</p>
+            <p className="ai-privacy-note">
+              {store.page.hidden
+                ? 'Unhide this page to review it.'
+                : 'Review sends a flattened image of this page, including visible text and photos, to the AI provider. No layer data, hidden layers, notes or comments are sent.'}
+            </p>
 
             <GlassActionButton
               material="tinted"
@@ -883,7 +891,7 @@ export function AiPanel({
               resetAfter={2000}
               onAction={async () => { if (!(await generateCritique())) throw new Error('Review aborted'); }}
               onActionError={() => {}}
-              disabled={critiqueBusy || !store.page.elements.length}
+              disabled={critiqueBusy || !reviewLayers}
             >
               {critique ? 'Review again' : 'Review this page'}
             </GlassActionButton>

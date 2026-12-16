@@ -138,34 +138,6 @@ function logAiFailure(err: AiRequestError) {
   });
 }
 
-/** A compact, token-friendly description of the active page for AI review. */
-export function summarizePage(design: Design, page: Page): string {
-  const bg = page.background.kind === 'solid'
-    ? `solid ${page.background.color}`
-    : page.background.kind === 'linear'
-      ? `gradient ${page.background.from} → ${page.background.to} at ${page.background.angle}°`
-      : `photo background`;
-
-  const rows = page.elements.slice(0, 40).map((el, i) => {
-    const base = `#${i + 1} ${el.type} at (${Math.round(el.x)},${Math.round(el.y)}) ${Math.round(el.w)}×${Math.round(el.h)}${el.rotation ? ` rotated ${el.rotation}°` : ''}`;
-    if (el.type === 'text') {
-      return `${base}; "${el.text.replace(/\n/g, ' / ').slice(0, 180)}"; ${el.fontFamily} ${el.fontWeight} ${Math.round(el.fontSize)}px, ${el.color}, align ${el.align}${el.uppercase ? ', uppercase' : ''}${el.italic ? ', italic' : ''}`;
-    }
-    if (el.type === 'shape') {
-      return `${base}; shape ${el.shape}, fill ${el.fill.kind === 'solid' ? el.fill.color : el.fill.kind === 'linear' ? `gradient ${el.fill.from}→${el.fill.to}` : 'none'}, stroke ${el.stroke} ${el.strokeWidth}px`;
-    }
-    if (el.type === 'image') return `${base}; image`;
-    if (el.type === 'icon') return `${base}; icon`;
-    return `${base}; ${el.name}`;
-  });
-
-  return [
-    `Design: ${design.title} — ${design.size.width}×${design.size.height}, page ${page.name}.`,
-    `Background: ${bg}. Elements: ${page.elements.length}.`,
-    ...rows,
-  ].join('\n');
-}
-
 /** Scene outline with exact IDs, for the AI edit-command agent. */
 export function summarizePageForEdit(design: Design, page: Page): string {
   const bg = page.background.kind === 'solid'
