@@ -1,0 +1,93 @@
+.onboarding-page { min-height: 100dvh; background: var(--paper); color: var(--ink); }
+.onboarding-nav { max-width: 1320px; margin: auto; padding: 25px 40px; display: flex; justify-content: space-between; align-items: center; gap: 20px; border-bottom: 1px solid var(--line); }
+.onboarding-brand { display: inline-flex; align-items: center; gap: 9px; font-weight: 750; font-size: 21px; letter-spacing: -.8px; }
+.onboarding-nav > div { display: flex; align-items: center; gap: 22px; }
+.onboarding-nav a, .onboarding-dashboard-link { display: inline-flex; align-items: center; gap: 9px; }
+.onboarding-nav > div > a { font-size: 13px; color: var(--ink-soft); }
+.onboarding-main { max-width: 1200px; margin: auto; padding: 65px 40px 28px; }
+.onboarding-eyebrow { font-size: 10px; line-height: 1.5; letter-spacing: 1.7px; font-weight: 750; color: var(--cobalt); }
+.onboarding-intro h1 { margin: 17px 0; font-size: clamp(38px, 5vw, 64px); line-height: 1.02; letter-spacing: -2.8px; font-weight: 650; }
+.onboarding-intro h1 em { font-family: 'Instrument Serif', Georgia, serif; font-weight: 400; color: var(--cobalt); }
+.onboarding-intro > p { max-width: 520px; color: var(--muted); line-height: 1.7; font-size: 15px; }
+.onboarding-dashboard-link { color: var(--cobalt); font-size: 13px; font-weight: 600; margin-top: 20px; }
+.onboarding-layout { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 40px; margin-top: 38px; }
+.onboarding-modes { display: grid; gap: 7px; }
+.onboarding-modes > button { width: 100%; text-align: left; display: flex; align-items: center; gap: 14px; padding: 15px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--ink); cursor: pointer; }
+.onboarding-modes > button[aria-pressed='true'] { border-color: var(--cobalt); background: var(--cobalt-soft); }
+.onboarding-mode-icon { display: grid; place-items: center; flex: 0 0 39px; height: 39px; border-radius: 11px; color: var(--cobalt); background: var(--paper-deep); }
+.onboarding-modes > button > span:nth-child(2) { flex: 1; }
+.onboarding-modes strong { display: block; font-size: 13px; font-weight: 650; }
+.onboarding-modes small { display: block; font-size: 11px; color: var(--muted); line-height: 1.5; margin-top: 4px; }
+.onboarding-path { position: sticky; top: 24px; padding: 30px; background: var(--card); border: 1px solid var(--line); border-radius: 22px; box-shadow: var(--shadow-sm); }
+.onboarding-path-heading { display: flex; align-items: center; gap: 14px; color: var(--cobalt); }
+.onboarding-path-heading > span { font-size: 9px; font-weight: 700; letter-spacing: 1.4px; }
+.onboarding-path > h2 { font-size: 27px; font-weight: 650; letter-spacing: -.9px; margin: 22px 0 10px; }
+.onboarding-path > p { color: var(--muted); font-size: 13px; line-height: 1.7; }
+.onboarding-path ol { list-style: none; padding: 0; margin: 28px 0; }
+.onboarding-path li { display: flex; gap: 17px; padding: 0 0 23px; }
+.onboarding-path li:last-child { padding-bottom: 0; }
+.onboarding-path li > span { color: var(--cobalt); font-size: 11px; font-weight: 650; padding-top: 3px; }
+.onboarding-path h3 { font-size: 13px; font-weight: 650; margin: 0 0 6px; }
+.onboarding-path li p { color: var(--muted); font-size: 12px; line-height: 1.65; margin: 0; }
+.onboarding-primary { display: inline-flex; align-items: center; justify-content: center; gap: 12px; background: var(--cobalt) !important; color: #fff !important; border: 0; border-radius: 9px; padding: 11px 16px; font-size: 12px; font-weight: 650; cursor: pointer; }
+.onboarding-primary:disabled { opacity: .6; cursor: wait; }
+.onboarding-path > .onboarding-primary { width: 100%; }
+.onboarding-footnote { display: block; text-align: center; font-size: 10px; color: var(--muted); line-height: 1.6; margin-top: 12px; }
+.onboarding-footer { display: flex; justify-content: center; align-items: center; gap: 9px; font-size: 11px; color: var(--muted); line-height: 1.6; margin-top: 45px; }
+.onboarding-welcome { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 20px; text-align: left; padding: 24px 38px 24px 26px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); margin: 10px 0 28px; }
+.onboarding-welcome h2 { font-size: 24px; letter-spacing: -.8px; font-weight: 650; margin: 6px 0; }
+.onboarding-welcome p { font-size: 12px; line-height: 1.6; color: var(--muted); margin: 0; }
+.onboarding-welcome-actions { display: grid; gap: 10px; flex-shrink: 0; justify-items: center; }
+.onboarding-welcome-actions > a { color: var(--cobalt); font-size: 11px; }
+.onboarding-dismiss { position: absolute; right: 10px; top: 10px; color: var(--muted); border: 0; background: transparent; padding: 4px; cursor: pointer; }
+.onboarding-guide-button { display: inline-flex; align-items: center; gap: 5px; background: transparent; color: var(--ink-soft); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; font-size: 11px; flex-shrink: 0; cursor: pointer; }
+.home-hero > .onboarding-guide-button { margin: 8px 0 16px; }
+.onboarding-invitation { position: fixed; bottom: 24px; right: 24px; z-index: 500; width: min(310px, calc(100vw - 32px)); padding: 23px; border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow-lg); background: var(--card); color: var(--ink); }
+.onboarding-invitation h2 { margin: 9px 0; font-size: 19px; font-weight: 650; letter-spacing: -.5px; }
+.onboarding-invitation p { margin: 0 0 17px; color: var(--muted); font-size: 12px; }
+.onboarding-tour-layer { position: fixed; inset: 0; z-index: 20000; isolation: isolate; }
+.onboarding-spotlight { position: fixed; border-radius: 12px; border: 2px solid #93b4ff; box-shadow: 0 0 0 9999px rgba(5, 10, 25, .63); pointer-events: none; }
+.onboarding-tour-shade { position: absolute; inset: 0; background: rgba(5, 10, 25, .63); }
+.onboarding-tour-card { position: absolute; right: 28px; bottom: 28px; width: min(396px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; padding: 26px; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 16px 60px #0005; outline: none; }
+.onboarding-tour-card.is-top { bottom: auto; top: 28px; }
+.onboarding-tour-top { display: flex; justify-content: space-between; align-items: center; }
+.onboarding-tour-top > button { padding: 3px; color: var(--muted); background: none; border: 0; cursor: pointer; }
+.onboarding-step-count { display: flex; justify-content: space-between; align-items: center; margin-top: 22px; font-size: 9px; font-weight: 650; letter-spacing: 1.3px; color: var(--muted); }
+.onboarding-step-count > span { display: flex; gap: 4px; }
+.onboarding-step-count i { width: 24px; height: 3px; border-radius: 3px; background: var(--line); }
+.onboarding-step-count i.is-filled { background: var(--cobalt); }
+.onboarding-tour-card h2 { margin: 15px 0 12px; font-size: 24px; font-weight: 650; letter-spacing: -.8px; line-height: 1.15; }
+.onboarding-tour-card p { margin: 0; font-size: 13px; color: var(--ink-soft); line-height: 1.7; }
+.onboarding-tip { display: flex; gap: 9px; align-items: flex-start; background: var(--cobalt-soft); color: var(--cobalt); padding: 13px; border-radius: 10px; font-size: 11px; line-height: 1.6; margin: 18px 0; }
+.onboarding-tip svg { flex-shrink: 0; margin-top: 2px; }
+.onboarding-tour-card .onboarding-mobile-hint { font-size: 11px; color: var(--muted); margin-bottom: 14px; }
+.onboarding-tour-actions, .onboarding-tour-actions > div { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.onboarding-tour-actions button:not(.onboarding-primary) { border: 0; padding: 7px 0; background: none; color: var(--muted); font-size: 11px; cursor: pointer; }
+.onboarding-tour-actions button:disabled { opacity: .35; cursor: default; }
+.onboarding-all-guides { display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 10px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 16px; margin-top: 18px; }
+:where(.onboarding-page, .onboarding-tour-layer, .onboarding-welcome, .onboarding-invitation, .onboarding-guide-button) :focus-visible { outline: 2px solid var(--cobalt); outline-offset: 4px; }
+@media (max-width: 700px) {
+  .onboarding-nav { padding: 18px 20px; }
+  .onboarding-nav > div { gap: 10px; }
+  .onboarding-nav > div > a { font-size: 11px; }
+  .onboarding-main { padding: 38px 20px 24px; }
+  .onboarding-intro h1 { letter-spacing: -1.6px; }
+  .onboarding-layout { grid-template-columns: 1fr; gap: 24px; margin-top: 28px; }
+  .onboarding-modes { grid-template-columns: 1fr 1fr; gap: 7px; }
+  .onboarding-modes > button { padding: 12px 10px; gap: 8px; align-items: flex-start; }
+  .onboarding-mode-icon { flex-basis: 23px; height: 26px; border-radius: 5px; }
+  .onboarding-mode-icon svg { width: 18px; }
+  .onboarding-modes strong { font-size: 11px; line-height: 1.5; }
+  .onboarding-modes small, .onboarding-modes > button > svg { display: none; }
+  .onboarding-path { position: static; padding: 24px; }
+  .onboarding-footer { align-items: flex-start; font-size: 10px; }
+  .onboarding-footer svg { flex-shrink: 0; margin-top: 2px; }
+  .onboarding-welcome { flex-direction: column; align-items: flex-start; padding: 22px; }
+  .onboarding-welcome h2 { font-size: 21px; }
+  .onboarding-welcome-actions { display: flex; flex-wrap: wrap; gap: 14px; }
+  .onboarding-guide-button { padding: 6px; }
+  .onboarding-guide-button > span { display: none; }
+  .onboarding-invitation { right: 16px; bottom: 90px; padding: 20px; }
+  .onboarding-tour-card { bottom: 16px; right: 16px; padding: 22px; }
+  .onboarding-tour-card.is-top { top: 16px; }
+}

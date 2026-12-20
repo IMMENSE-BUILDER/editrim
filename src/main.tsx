@@ -43,6 +43,7 @@ import '@fontsource/caveat/latin-700.css';
 
 import './styles/tailwind-glass.css';
 import './styles/editrim-bundle.css';
+import './styles/onboarding.css';
 import { migrateLegacyStorage } from './lib/migrate';
 
 const root = ReactDOM.createRoot(document.getElementById('root')!);

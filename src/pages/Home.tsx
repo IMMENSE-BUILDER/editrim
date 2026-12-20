@@ -25,6 +25,7 @@ import { EditrimIcon, type EditrimIconName } from '../components/EditrimIcon';
 import { CreateDesignModal, type CreateDesignSection } from '../components/CreateDesignModal';
 import { BrandKitModal } from '../components/BrandKitModal';
 import { Modal } from '../components/Modal';
+import { OnboardingGuide } from '../components/OnboardingGuide';
 import { PagePreview } from '../components/PagePreview';
 import { FormatGlyph } from '../components/FormatGlyph';
 import { TemplateCard } from '../components/TemplateCard';
@@ -518,7 +519,7 @@ export default function Home() {
 
   return (
     <div className={`home ${collapsed ? 'rail-collapsed' : ''}`}>
-      <aside className="home-rail">
+      <aside className="home-rail" data-tour="navigation">
         <GlassButton
           material="clear"
           size="sm"
@@ -656,6 +657,7 @@ export default function Home() {
               <Link to="/" className="home-brand" aria-label="Editrim home"><BrandMark size={24} /><span>Editrim</span></Link>
             </div>
             <h1 className="home-sr-title">{view === 'projects' ? 'Projects' : 'Home'}</h1>
+            {view !== 'projects' && <OnboardingGuide id="dashboard" />}
 
             <GlassTabs<'all' | 'templates' | 'designs' | 'ai'>
               size="sm"
@@ -674,7 +676,7 @@ export default function Home() {
               ]}
             />
 
-            <div className="home-search-wrap">
+            <div className="home-search-wrap" data-tour="search">
               <EditrimIcon name={searchMode === 'ai' ? 'spark' : 'search'} size={21} />
               <input
                 ref={searchRef}
@@ -720,7 +722,7 @@ export default function Home() {
 
             {!hasSearch && view === 'home' && (
               <>
-                <div className="home-categories">
+                <div className="home-categories" data-tour="categories">
                   {categories.map((cat, i) => {
                     return (
                       <div className="home-cat-wrap" key={cat.id}>
@@ -1057,6 +1059,7 @@ export default function Home() {
           onClick={() => setHelpOpen(true)}
           title="Help"
           aria-label="Help"
+          data-tour="help"
         >
           <EditrimIcon name="help" size={20} />
         </GlassButton>
@@ -1186,6 +1189,7 @@ export default function Home() {
         footer={<GlassButton material="tinted" size="sm" className="bg-[#2440F0] text-white" onClick={() => setHelpOpen(false)}>Back to work</GlassButton>}
       >
         <div className="home-help-grid">
+          <div><Link to="/onboarding"><EditrimIcon name="help" size={17} /><strong>Getting started →</strong><p>Choose your workflow and follow a personalised dashboard or canvas guide.</p></Link></div>
           <div><EditrimIcon name="spark" size={17} /><strong>Start anywhere</strong><p>Use a template, a category, a custom size or an upload. Everything can be edited.</p></div>
           <div><EditrimIcon name="projects" size={17} /><strong>Your work is local</strong><p>Designs autosave in this browser. No account, no cloud, no surprise sharing.</p></div>
           <div><EditrimIcon name="magic" size={17} /><strong>AI when you want it</strong><p>Design, edit, write, illustrate and review from the AI Studio tab in the editor.</p></div>

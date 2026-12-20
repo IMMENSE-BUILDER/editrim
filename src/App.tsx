@@ -5,6 +5,7 @@ import { Analytics } from '@vercel/analytics/react';
 import Landing from './pages/Landing';
 import Templates from './pages/Templates';
 import Home, { ProjectsRoute } from './pages/Home';
+import Onboarding from './pages/Onboarding';
 import Editor from './pages/Editor';
 import VideoEditor from './pages/VideoEditor';
 import Videos from './pages/Videos';
@@ -39,6 +40,7 @@ export default function App() {
           <Route path="/" element={<Landing />} />
           <Route path="/templates" element={<Templates />} />
           <Route path="/dashboard" element={<Home />} />
+          <Route path="/onboarding" element={<Onboarding />} />
           <Route path="/projects" element={<ProjectsRoute />} />
           <Route path="/editor/:id" element={<Editor />} />
           <Route path="/videos" element={<Videos />} />

@@ -1,3 +1,4 @@
+import { OnboardingGuide } from '../components/OnboardingGuide';
 import { useContextActions, type MenuAction, type MenuItems } from '../components/ContextActions';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -1425,12 +1426,14 @@ export default function VideoEditor() {
           </GlassButtonGroup>
         </div>
         <div className="vd-right">
+          <OnboardingGuide id="video" />
           <button className="vd-mobile-btn" onClick={() => { setLibraryOpen(v => !v); setInspectorOpen(false); }} title="Media library"><EditrimIcon name="film" size={15} /><span>Media</span></button>
           <button className="vd-mobile-btn" onClick={() => { setInspectorOpen(v => !v); setLibraryOpen(false); }} title="Properties"><EditrimIcon name="sliders" size={15} /><span>Edit</span></button>
           <GlassButton
             material="clear"
             size="sm"
             className="vd-import-btn"
+            data-tour="video-import"
             onClick={() => fileInputRef.current?.click()}
             icon={<EditrimIcon name="upload" size={15} />}
             iconPosition="start"
@@ -1441,6 +1444,7 @@ export default function VideoEditor() {
             material="tinted"
             size="sm"
             className="vd-export-btn bg-[#D8F55A] text-[#14130F]"
+            data-tour="video-export"
             onClick={exportVideo}
             disabled={!clipCount || exporting}
             icon={<EditrimIcon name="download" size={15} />}
@@ -1582,7 +1586,7 @@ export default function VideoEditor() {
         </aside>
 
         <main className="vd-main">
-          <div className="vd-stage" ref={stageRef}>
+          <div className="vd-stage" ref={stageRef} data-tour="video-preview">
             
             <div {...previewMenu} tabIndex={0} aria-label="Video canvas" className={`vd-canvas-wrap ${selectedClip && (selectedClip.kind === 'text' || selectedClip.kind === 'image') ? 'has-draggable-overlay' : ''}`} onPointerDown={startOverlayDrag}>
               <canvas ref={canvasRef} width={project.width} height={project.height} aria-label="Video preview" />
@@ -1619,7 +1623,7 @@ export default function VideoEditor() {
             </div>
           </div>
 
-          <section className="vd-timeline" aria-label="Video timeline">
+          <section className="vd-timeline" aria-label="Video timeline" data-tour="video-timeline">
             <div className="vd-timeline-toolbar">
               <div className="vd-timeline-title"><strong>Timeline</strong></div>
               <div className="vd-timeline-tools">
