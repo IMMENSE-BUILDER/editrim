@@ -26,6 +26,11 @@ test('photo/video and every canvas workflow have different, complete learning pa
   assert.match(JSON.stringify(GUIDES.storyboard), /not playable/);
 });
 
+test('named social formats do not collide with book print formats', () => {
+  for (const category of ['Facebook Post', 'Facebook Cover', 'Facebook Story', 'Threads Post', 'Bluesky Post', 'X / Twitter Post']) assert.equal(workModeForDesign({ category }), 'social', category);
+  for (const category of ['US Letter', 'Book Cover', 'Postcard', 'Letterhead']) assert.equal(workModeForDesign({ category }), 'print', category);
+});
+
 test('completing one mode does not complete another, and resume step survives storage reads', () => {
   stored = new Map();
   saveGuideProgress('presentation', { status: 'complete', step: 3 });

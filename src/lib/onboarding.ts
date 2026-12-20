@@ -111,8 +111,8 @@ export function workModeForDesign(design: Pick<Design, 'category'>): WorkMode {
   if (/website/.test(category)) return 'website';
   if (/doc|editorial|newsletter|contract|proposal/.test(category)) return 'document';
   if (/video|storyboard/.test(category)) return 'storyboard';
-  if (/print|poster|flyer|card|resume|menu|invitation|certificate|invoice|letterhead|brochure|book|magazine/.test(category)) return 'print';
-  if (/social|instagram|story|carousel|youtube|pinterest|facebook|twitter|linkedin/.test(category)) return 'social';
+  if (/social|instagram|story|carousel|youtube|pinterest|facebook|twitter|linkedin|threads|bluesky|^x\s/.test(category)) return 'social';
+  if (/print|poster|flyer|card|resume|menu|invitation|certificate|invoice|letterhead|brochure|\bbook\b|magazine|\bletter\b/.test(category)) return 'print';
   return 'design';
 }
 
