@@ -60,7 +60,7 @@ export const GUIDES: Record<GuideId, GuideStep[]> = {
     download('Save a PNG of a board or a PDF of several boards. Your local whiteboard does not have live multiplayer.'),
   ],
   sheet: [
-    canvas('Start with the table', 'Double-click a cell to enter a label, number or formula. Give each column a clear heading.', 'Try a formula such as =SUM(B2:E2) in a total cell.'),
+    canvas('Start with the table', 'If your canvas is empty, open Elements and choose a table from Tables. Double-click a cell to enter a label, number or formula, and give each column a heading.', 'Try a formula such as =SUM(B2:E2) in a total cell.'),
     tools('Make your data readable', 'Select the table to change rows, columns and styling. Elements can add another table or a chart to your report.'),
     pages('Build a visual report', 'Use another page for a summary or a second table. Keep related information together.'),
     download('Export a PDF or image of the table layout. This canvas does not export an Excel workbook.'),
