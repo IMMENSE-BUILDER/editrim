@@ -65,7 +65,7 @@ await page.waitForTimeout(400);
 log('afterLayout', await page.locator('.cv-el').count());
 
 // pages
-await page.locator('.page-add').click();
+await page.getByRole('button', { name: 'Add page', exact: true }).click();
 await page.waitForTimeout(300);
 log('pageCount', await page.locator('.page-item').count());
 assert.equal(await page.locator('.page-item').count(), 2);
@@ -79,11 +79,12 @@ log('pageCountAfterUndo', await page.locator('.page-item').count());
 
 // export png
 await page.locator('.ed-download').click();
-await page.waitForTimeout(300);
+const downloadDialog = page.getByRole('dialog', { name: 'Download', exact: true });
+await downloadDialog.waitFor();
 await page.screenshot({ path: 'shots/export-modal.png' });
 const [download] = await Promise.all([
   page.waitForEvent('download', { timeout: 30000 }),
-  page.locator('.modal-footer button.btn-cobalt').click(),
+  downloadDialog.getByRole('button', { name: 'Download', exact: true }).click(),
 ]);
 const path = 'shots/export.png';
 await download.saveAs(path);
@@ -113,15 +114,18 @@ await sharePage.close();
 await page.keyboard.press('Escape');
 await page.locator('.ed-size-pill').click();
 await page.waitForTimeout(300);
-await page.locator('.resize-presets button').nth(2).click();
+const resizeDialog = page.getByRole('dialog', { name: 'Resize & Magic Switch' });
+await resizeDialog.getByRole('button', { name: /^Story \/ Reel/ }).click();
 await page.screenshot({ path: 'shots/resize-modal.png' });
-await page.locator('.modal-footer .btn-cobalt').click();
+await resizeDialog.getByRole('button', { name: 'Resize this design', exact: true }).click();
 await page.waitForTimeout(500);
 log('sizeAfterResize', await page.locator('.ed-size-pill').innerText());
 
 // present
-await page.getByRole('button', { name: /Present/ }).click();
-await page.waitForTimeout(900);
+await page.getByRole('button', { name: 'Present', exact: true }).click();
+await page.locator('.ed-present-popover').getByRole('button', { name: /^Full screen/ }).click();
+await page.waitForURL('**/present/*');
+await page.locator('.present-count').waitFor();
 log('presentURL', page.url());
 await page.screenshot({ path: 'shots/present.png' });
 await page.keyboard.press('ArrowRight');
