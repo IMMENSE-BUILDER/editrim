@@ -11,6 +11,8 @@ import {
 import { Logo } from '../components/Brand';
 import { EditrimIcon, type EditrimIconName } from '../components/EditrimIcon';
 import { Modal } from '../components/Modal';
+import { OnboardingGuide } from '../components/OnboardingGuide';
+import { workModeForDesign } from '../lib/onboarding';
 import { PagePreview } from '../components/PagePreview';
 import { BrandKitModal } from '../components/BrandKitModal';
 import { ResizeStudio } from '../components/ResizeStudio';
@@ -1263,7 +1265,8 @@ function EditorWorkspace({ initial }: { initial: Design }) {
         </div>
 
         <div className="ed-top-right">
-          <div className="ed-view-wrap">
+          <OnboardingGuide key={workModeForDesign(design)} id={workModeForDesign(design)} />
+          <div className="ed-view-wrap" data-tour="view">
             <GlassButton
               material="clear"
               size="sm"
@@ -1346,11 +1349,11 @@ function EditorWorkspace({ initial }: { initial: Design }) {
             </GlassButtonGroupItem>
           </GlassButtonGroup>
           {design.category === 'Website' && (
-            <GlassButton material="clear" size="sm" className="ed-btn-preview" onClick={() => setSitePreviewOpen(true)} icon={<EditrimIcon name="website" size={14} />} iconPosition="start">
+            <GlassButton material="clear" size="sm" className="ed-btn-preview" data-tour="preview" onClick={() => setSitePreviewOpen(true)} icon={<EditrimIcon name="website" size={14} />} iconPosition="start">
               <span>Preview site</span>
             </GlassButton>
           )}
-          <div className="ed-present-wrap">
+          <div className="ed-present-wrap" data-tour="present">
             <GlassButton
               material="clear"
               size="sm"
@@ -1389,6 +1392,7 @@ function EditorWorkspace({ initial }: { initial: Design }) {
             material="tinted"
             size="sm"
             className="ed-download bg-[#2440F0] text-white dark:bg-[#5B7CFF]"
+            data-tour="download"
             onClick={() => setExportOpen(true)}
             icon={<EditrimIcon name="download" size={14} />}
             iconPosition="start"
@@ -1399,7 +1403,7 @@ function EditorWorkspace({ initial }: { initial: Design }) {
       </header>
 
       <div className="ed-body">
-        <nav className="ed-rail" aria-label="Editor panels">
+        <nav className="ed-rail" aria-label="Editor panels" data-tour="tools">
           <GlassCard
             material="clear"
             role="group"
@@ -1461,7 +1465,7 @@ function EditorWorkspace({ initial }: { initial: Design }) {
           </>
         )}
 
-        <main className="ed-canvas-area">
+        <main className="ed-canvas-area" data-tour="canvas">
           <Canvas
             design={design}
             page={store.page}
@@ -1506,7 +1510,7 @@ function EditorWorkspace({ initial }: { initial: Design }) {
               onToggleTimer={() => setTimerOpen(v => !v)}
             />
           ) : (
-          <div className="page-strip" onPointerDown={e => e.stopPropagation()}>
+          <div className="page-strip" data-tour="pages" onPointerDown={e => e.stopPropagation()}>
             <div className="page-strip-scroll">
               {design.pages.map((p, i) => (
                 <div {...pageMenu(i)} className={`page-item ${i === store.activePage ? 'active' : ''} ${p.hidden ? 'is-hidden-page' : ''}`} key={p.id}>

@@ -1,3 +1,4 @@
+import { OnboardingGuide } from '../components/OnboardingGuide';
 import { useContextActions } from '../components/ContextActions';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -808,12 +809,14 @@ export default function PhotoEditor() {
               onKeyUp={() => setComparing(false)}
               aria-pressed={comparing}
               title="Hold to compare with the original"
+              data-tour="photo-compare"
             >
               <EditrimIcon name="compare" size={16} /><span>Compare</span>
             </GlassButtonGroupItem>
           </GlassButtonGroup>
         </div>
         <div className="ph-right">
+          <OnboardingGuide id="photo" />
           <input
             ref={fileInputRef}
             className="ph-file-input"
@@ -826,7 +829,7 @@ export default function PhotoEditor() {
             }}
           />
           <GlassButtonGroup size="sm" material="clear" aria-label="Photo file actions">
-            <GlassButtonGroupItem className="ph-import-btn" onClick={() => fileInputRef.current?.click()}>
+            <GlassButtonGroupItem className="ph-import-btn" data-tour="photo-import" onClick={() => fileInputRef.current?.click()}>
               <EditrimIcon name="upload" size={15} /><span>Import</span>
             </GlassButtonGroupItem>
             <GlassButtonGroupSeparator />
@@ -838,6 +841,7 @@ export default function PhotoEditor() {
             material="tinted"
             size="sm"
             className="ph-export-btn bg-[#D8F55A] !text-[#14130F] [&_svg]:!text-[#14130F]"
+            data-tour="photo-export"
             onClick={() => setExportOpen(true)}
             disabled={!image}
             icon={<EditrimIcon name="download" size={15} />}
@@ -849,7 +853,7 @@ export default function PhotoEditor() {
       </header>
 
       <div className="ph-body">
-        <nav className="ph-rail" aria-label="Photo tools">
+        <nav className="ph-rail" aria-label="Photo tools" data-tour="photo-tools">
           <GlassButtonGroup orientation={isMobile ? 'horizontal' : 'vertical'} size="md" material="clear" className="ph-rail-group w-full" aria-label="Photo tools">
             {MODES.map(item => (
               <GlassButtonGroupItem
