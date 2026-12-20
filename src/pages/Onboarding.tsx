@@ -13,7 +13,7 @@ import { createVideoProject } from '../lib/video/storage';
 export default function Onboarding() {
   useSurface('neutral');
   const navigate = useNavigate();
-  const toast = useToast();
+  const { toast } = useToast();
   const [params, setParams] = useSearchParams();
   const selected = WORK_MODES.find(mode => mode.id === params.get('mode')) || WORK_MODES[0];
   const [starting, setStarting] = useState(false);
