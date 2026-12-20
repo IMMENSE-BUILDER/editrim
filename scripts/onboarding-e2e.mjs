@@ -25,6 +25,7 @@ try {
   await next();
   await page.keyboard.press('Escape');
   assert.equal(await dialog().count(), 0);
+  assert.equal(await page.getByRole('button', { name: 'Open dashboard guide' }).evaluate(el => el === document.activeElement), true, 'closing welcome tour focuses its stable Guide control');
   await page.reload();
   assert.equal(await page.getByRole('button', { name: 'Tour the dashboard' }).count(), 0);
   await page.getByRole('button', { name: 'Open dashboard guide' }).click();

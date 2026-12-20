@@ -12,6 +12,8 @@ export function OnboardingGuide({ id }: { id: GuideId }) {
   const [index, setIndex] = useState(0);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
+  const guideButtonRef = useRef<HTMLButtonElement>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
   const steps = GUIDES[id];
   const current = steps[index];
   const label = id === 'dashboard' ? 'Dashboard' : WORK_MODES.find(mode => mode.id === id)!.label;
@@ -31,6 +33,7 @@ export function OnboardingGuide({ id }: { id: GuideId }) {
     setProgress(next);
   }
   function start() {
+    returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const next = progress?.status === 'started' ? progress.step : 0;
     setIndex(next);
     remember('started', next);
@@ -43,7 +46,6 @@ export function OnboardingGuide({ id }: { id: GuideId }) {
 
   useEffect(() => {
     if (!active) return;
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const root = document.getElementById('root');
     const wasInert = root?.inert;
     if (root) root.inert = true;
@@ -66,7 +68,8 @@ export function OnboardingGuide({ id }: { id: GuideId }) {
       if (root) root.inert = wasInert ?? false;
       document.body.style.overflow = oldOverflow;
       window.removeEventListener('keydown', onKey, true);
-      if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
+      const target = returnFocusRef.current?.isConnected ? returnFocusRef.current : guideButtonRef.current;
+      target?.focus({ preventScroll: true });
     };
   }, [active, index]);
 
@@ -98,7 +101,7 @@ export function OnboardingGuide({ id }: { id: GuideId }) {
           <div className="onboarding-welcome-actions"><button className="onboarding-primary" onClick={start}>Tour the dashboard <EditrimIcon name="arrowRight" size={16} /></button><Link to="/onboarding">Choose my workflow</Link></div>
           <button className="onboarding-dismiss" onClick={() => remember('dismissed', 0)} aria-label="Dismiss welcome"><EditrimIcon name="close" size={16} /></button>
         </section>
-      ) : <button type="button" className="onboarding-guide-button" onClick={start} aria-label={`Open ${label.toLowerCase()} guide`} title={`${label} guide`}><EditrimIcon name="help" size={16} /><span>Guide</span></button>}
+      ) : <button ref={guideButtonRef} type="button" className="onboarding-guide-button" onClick={start} aria-label={`Open ${label.toLowerCase()} guide`} title={`${label} guide`}><EditrimIcon name="help" size={16} /><span>Guide</span></button>}
       {id !== 'dashboard' && invitation && createPortal(
         <aside className="onboarding-invitation" aria-label={`${label} welcome`}>
           <button className="onboarding-dismiss" onClick={() => remember('dismissed', 0)} aria-label="Dismiss guide invitation"><EditrimIcon name="close" size={15} /></button>
