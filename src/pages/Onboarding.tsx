@@ -66,8 +66,8 @@ export default function Onboarding() {
             <h2>{selected.label}</h2>
             <p>{selected.outcome}</p>
             <ol>{GUIDES[selected.id].map((step, index) => <li key={step.title}><span>{String(index + 1).padStart(2, '0')}</span><div><h3>{step.title}</h3><p>{step.body}</p></div></li>)}</ol>
-            <button type="button" className="onboarding-primary" disabled={starting} onClick={() => start(selected.id)}>{starting ? 'Opening your workspace…' : 'Create & show me around'}<EditrimIcon name="arrowRight" size={18} /></button>
-            <small className="onboarding-footnote">Opens a new starter, never an existing project. No account needed.</small>
+            <button type="button" className="onboarding-primary" disabled={starting} onClick={() => start(selected.id)}>{starting ? 'Opening your workspace…' : selected.id === 'photo' ? 'Open photo editor & show me around' : 'Create & show me around'}<EditrimIcon name="arrowRight" size={18} /></button>
+            <small className="onboarding-footnote">{selected.id === 'photo' ? 'Opens your current photo session. Export any previous edits before importing a replacement photo.' : 'Opens a new starter, never an existing project. No account needed.'}</small>
           </section>
         </div>
         <footer className="onboarding-footer"><EditrimIcon name="lock" size={14} /> Made for your browser. Progress stays on this device. Replay any guide whenever you like.</footer>

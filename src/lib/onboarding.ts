@@ -90,7 +90,7 @@ export const GUIDES: Record<GuideId, GuideStep[]> = {
     download('Export a PDF shot list. To assemble and play actual media, return to the dashboard and open Video Studio.'),
   ],
   photo: [
-    step('photo-import', 'Bring in your photo', 'Use Import or drop an image onto the canvas to begin. Your source stays in this browser.', 'Choose a photo from your device; no upload to a cloud editor is needed.'),
+    step('photo-import', 'Bring in your photo', 'Continue with your current photo, or use Import to replace it. Export previous edits first: importing a photo replaces this session’s image and adjustments.', 'Choose a photo from your device; no upload to a cloud editor is needed.'),
     step('photo-tools', 'Find the right framing and mood', 'Use the tool rail for adjustments, filters, crop and text. These tools become available after importing a photo.', 'Start with the crop, then make small changes to exposure and colour.'),
     step('photo-compare', 'Keep the original in view', 'Hold Compare to see your source photo. Undo and redo let you back out of an experiment.', 'Compare becomes available after you import a photo.'),
     step('photo-export', 'Export your finished image', 'Choose PNG, JPG or WebP, then set the size and quality in Export.', 'Export makes a new image; it does not overwrite the file on your device.'),

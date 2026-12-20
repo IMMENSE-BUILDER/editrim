@@ -43,7 +43,7 @@ try {
   ];
   for (const [mode, heading] of modes) {
     await page.goto(`${base}/onboarding?mode=${mode}`);
-    await page.getByRole('button', { name: 'Create & show me around' }).click();
+    await page.getByRole('button', { name: mode === 'photo' ? 'Open photo editor & show me around' : 'Create & show me around' }).click();
     await dialog().waitFor();
     assert.match(await dialog().innerText(), heading, mode);
     assert.equal(await page.locator('#root').evaluate(el => el.inert), true);
